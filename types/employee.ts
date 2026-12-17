@@ -44,6 +44,7 @@ export interface Employee {
   address: string;
 
   photo: string;
+  permissions?: Record<string, boolean>;
 
   /**
    * Employee Universal Account Number

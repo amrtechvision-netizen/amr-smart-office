@@ -46,6 +46,7 @@ export interface EmployeeUser {
   salary: number;
 
   createdAt?: any;
+  permissions?: Record<string, boolean>;
 }
 
 export interface AuthContextType {

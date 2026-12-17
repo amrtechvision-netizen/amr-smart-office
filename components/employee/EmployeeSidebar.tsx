@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useAuth } from "@/context/AuthContext";
 
 import {
   LayoutDashboard,
@@ -43,20 +44,34 @@ const menus = [
     icon: Wallet,
   },
   {
-    title: "Reports",
-    href: "/employee/reports",
-    icon: BarChart3,
-  },
-  {
     title: "Settings",
     href: "/employee/settings",
     icon: Settings,
   },
 ];
 
+const reportsMenu = {
+  title: "Reports",
+  href: "/employee/reports",
+  icon: BarChart3,
+};
+
 export default function EmployeeSidebar() {
   const pathname = usePathname();
   const router = useRouter();
+
+  const { employee, loading } = useAuth();
+
+  // Reports permission
+  const hasReportsPermission =
+    employee?.permissions?.reports === true;
+
+  // Permission ke according menu
+  const visibleMenus = [
+    ...menus.slice(0, 5),
+    ...(hasReportsPermission ? [reportsMenu] : []),
+    ...menus.slice(5),
+  ];
 
   async function handleLogout() {
     try {
@@ -72,6 +87,10 @@ export default function EmployeeSidebar() {
       pathname === href ||
       pathname.startsWith(`${href}/`)
     );
+  }
+
+  if (loading) {
+    return null;
   }
 
   return (
@@ -94,7 +113,8 @@ export default function EmployeeSidebar() {
 
         <nav className="flex-1 overflow-y-auto p-5">
           <div className="space-y-2">
-            {menus.map((menu) => {
+
+            {visibleMenus.map((menu) => {
               const Icon = menu.icon;
               const active = isActive(menu.href);
 
@@ -116,6 +136,7 @@ export default function EmployeeSidebar() {
                 </Link>
               );
             })}
+
           </div>
         </nav>
 
@@ -135,9 +156,9 @@ export default function EmployeeSidebar() {
 
       <nav className="fixed bottom-0 left-0 z-50 w-full border-t border-slate-800 bg-slate-900 md:hidden">
 
-        <div className="flex items-center justify-around px-1 py-2">
+        <div className="flex items-center gap-1 overflow-x-auto px-2 py-2">
 
-          {menus.slice(0, 5).map((menu) => {
+          {visibleMenus.map((menu) => {
             const Icon = menu.icon;
             const active = isActive(menu.href);
 
@@ -145,7 +166,7 @@ export default function EmployeeSidebar() {
               <Link
                 key={menu.title}
                 href={menu.href}
-                className={`flex min-w-0 flex-1 flex-col items-center gap-1 rounded-lg py-2 text-center transition ${
+                className={`flex min-w-[68px] shrink-0 flex-col items-center gap-1 rounded-lg px-2 py-2 text-center transition ${
                   active
                     ? "text-cyan-400"
                     : "text-slate-400"
@@ -163,7 +184,7 @@ export default function EmployeeSidebar() {
           <button
             type="button"
             onClick={handleLogout}
-            className="flex min-w-0 flex-1 flex-col items-center gap-1 py-2 text-red-400"
+            className="flex min-w-[68px] shrink-0 flex-col items-center gap-1 py-2 text-red-400"
           >
             <LogOut size={21} />
 

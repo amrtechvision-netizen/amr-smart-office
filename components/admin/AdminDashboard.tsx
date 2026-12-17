@@ -36,7 +36,10 @@ export default function AdminDashboard() {
   useEffect(() => {
     if (authLoading) return;
 
-    if (!employee?.companyId) return;
+    if (!employee?.companyId) {
+      setLoading(false);
+      return;
+    }
 
     loadDashboard();
   }, [employee, authLoading]);
@@ -47,6 +50,7 @@ export default function AdminDashboard() {
     try {
       setLoading(true);
 
+      // Fetch only records belonging to this company
       const employeesQuery = query(
         collection(db, "employees"),
         where("companyId", "==", employee.companyId)
@@ -54,21 +58,29 @@ export default function AdminDashboard() {
 
       const snapshot = await getDocs(employeesQuery);
 
-      const employees = snapshot.docs.map((doc) => ({
-        id: doc.id,
-        ...doc.data(),
-      })) as any[];
+      // Only actual employees, excluding Admin and Super Admin
+      const employees = snapshot.docs
+        .map((doc) => ({
+          id: doc.id,
+          ...doc.data(),
+        })) as any[];
 
-      const activeEmployees = employees.filter(
+      const onlyEmployees = employees.filter(
+        (emp) => emp.role === "employee"
+      );
+
+      // Active employees only
+      const activeEmployees = onlyEmployees.filter(
         (emp) => emp.status === "Active"
       );
 
       setStats({
-        totalEmployees: employees.length,
+        totalEmployees: onlyEmployees.length,
         activeEmployees: activeEmployees.length,
         todayPresent: 0,
         todayAbsent: activeEmployees.length,
       });
+
     } catch (error) {
       console.error(
         "Failed to load admin dashboard:",

@@ -56,14 +56,21 @@ export default function EmployeeForm() {
   |--------------------------------------------------------------------------
   */
 
-  const [loading, setLoading] =
-    useState(false);
+  const [loading, setLoading] = useState(false);
 
   const [companyLoading, setCompanyLoading] =
     useState(true);
 
   const [actualCompanyId, setActualCompanyId] =
     useState("");
+
+  // Reports Permission
+  const [reportsAccess, setReportsAccess] =
+    useState(false);
+
+  // Preserve existing employee permissions
+  const [existingPermissions, setExistingPermissions] =
+    useState<Record<string, boolean>>({});
 
   /*
   |--------------------------------------------------------------------------
@@ -100,11 +107,19 @@ export default function EmployeeForm() {
         await getEmployeeById(employeeId);
 
       if (!employee) {
-        toast.error(
-          "Employee not found"
-        );
+        toast.error("Employee not found");
         return;
       }
+
+      // Load existing permissions
+      setExistingPermissions(
+        employee.permissions || {}
+      );
+
+      // Load Reports Access
+      setReportsAccess(
+        employee.permissions?.reports === true
+      );
 
       reset({
         firstName:
@@ -150,9 +165,7 @@ export default function EmployeeForm() {
         error
       );
 
-      toast.error(
-        "Failed to load employee"
-      );
+      toast.error("Failed to load employee");
     }
   }
 
@@ -160,17 +173,6 @@ export default function EmployeeForm() {
   |--------------------------------------------------------------------------
   | Load Company
   |--------------------------------------------------------------------------
-  |
-  | IMPORTANT:
-  | Company Firestore document ID aur actual Company ID
-  | alag hain.
-  |
-  | Route:
-  | /companies/{firestoreDocumentId}/employees/create
-  |
-  | Company document:
-  | companyId = ZSN0001
-  |
   */
 
   useEffect(() => {
@@ -196,15 +198,9 @@ export default function EmployeeForm() {
         await getCompany(companyId);
 
       if (!company) {
-        throw new Error(
-          "Company not found"
-        );
+        throw new Error("Company not found");
       }
 
-      /*
-       * IMPORTANT:
-       * company.companyId = ZSN0001
-       */
       if (!company.companyId) {
         throw new Error(
           "Company ID is missing in company record"
@@ -222,9 +218,7 @@ export default function EmployeeForm() {
         error
       );
 
-      toast.error(
-        "Failed to load company"
-      );
+      toast.error("Failed to load company");
 
       setActualCompanyId("");
     } finally {
@@ -314,6 +308,12 @@ export default function EmployeeForm() {
 
             address:
               data.address,
+
+            // Reports Permission
+            permissions: {
+              ...existingPermissions,
+              reports: reportsAccess,
+            },
           }
         );
 
@@ -387,13 +387,6 @@ export default function EmployeeForm() {
       |--------------------------------------------------------------------------
       | Generate Employee ID
       |--------------------------------------------------------------------------
-      |
-      | Company ID = ZSN0001
-      |
-      | Employee ID = EMP0001
-      |
-      | IMPORTANT:
-      | companyId is passed here.
       */
 
       const newEmployeeId =
@@ -430,9 +423,6 @@ export default function EmployeeForm() {
         employeeId:
           newEmployeeId,
 
-        /*
-         * Company ID remains ZSN0001
-         */
         companyId:
           actualCompanyId,
 
@@ -444,6 +434,11 @@ export default function EmployeeForm() {
         status: "Active",
 
         role: "employee",
+
+        // Reports Permission Default OFF
+        permissions: {
+          reports: false,
+        },
 
         createdAt: null,
       } as any);
@@ -482,6 +477,7 @@ export default function EmployeeForm() {
 
   return (
     <div className="rounded-2xl bg-slate-900 p-6">
+
       <h2 className="mb-6 text-2xl font-bold text-white">
         {employeeId
           ? "Edit Employee"
@@ -489,19 +485,16 @@ export default function EmployeeForm() {
       </h2>
 
       <form
-        onSubmit={handleSubmit(
-          onSubmit
-        )}
+        onSubmit={handleSubmit(onSubmit)}
         className="grid gap-6 md:grid-cols-2"
       >
+
         {/* Company ID */}
 
         <div className="md:col-span-2">
           <label className="mb-2 block">
             Company ID{" "}
-            <span className="text-red-500">
-              *
-            </span>
+            <span className="text-red-500">*</span>
           </label>
 
           <input
@@ -527,9 +520,7 @@ export default function EmployeeForm() {
         <div>
           <label className="mb-2 block">
             First Name{" "}
-            <span className="text-red-500">
-              *
-            </span>
+            <span className="text-red-500">*</span>
           </label>
 
           <input
@@ -547,9 +538,7 @@ export default function EmployeeForm() {
         <div>
           <label className="mb-2 block">
             Last Name{" "}
-            <span className="text-red-500">
-              *
-            </span>
+            <span className="text-red-500">*</span>
           </label>
 
           <input
@@ -567,9 +556,7 @@ export default function EmployeeForm() {
         <div>
           <label className="mb-2 block">
             Email{" "}
-            <span className="text-red-500">
-              *
-            </span>
+            <span className="text-red-500">*</span>
           </label>
 
           <input
@@ -588,9 +575,7 @@ export default function EmployeeForm() {
         <div>
           <label className="mb-2 block">
             Phone{" "}
-            <span className="text-red-500">
-              *
-            </span>
+            <span className="text-red-500">*</span>
           </label>
 
           <input
@@ -609,9 +594,7 @@ export default function EmployeeForm() {
           <div>
             <label className="mb-2 block">
               Password{" "}
-              <span className="text-red-500">
-                *
-              </span>
+              <span className="text-red-500">*</span>
             </label>
 
             <input
@@ -633,25 +616,18 @@ export default function EmployeeForm() {
           <div>
             <label className="mb-2 block">
               Confirm Password{" "}
-              <span className="text-red-500">
-                *
-              </span>
+              <span className="text-red-500">*</span>
             </label>
 
             <input
               type="password"
-              {...register(
-                "confirmPassword"
-              )}
+              {...register("confirmPassword")}
               placeholder="Confirm password"
               className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3"
             />
 
             <p className="mt-1 text-sm text-red-500">
-              {
-                errors.confirmPassword
-                  ?.message
-              }
+              {errors.confirmPassword?.message}
             </p>
           </div>
         )}
@@ -661,30 +637,17 @@ export default function EmployeeForm() {
         <div>
           <label className="mb-2 block">
             Gender{" "}
-            <span className="text-red-500">
-              *
-            </span>
+            <span className="text-red-500">*</span>
           </label>
 
           <select
             {...register("gender")}
             className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3"
           >
-            <option value="">
-              Select Gender
-            </option>
-
-            <option value="Male">
-              Male
-            </option>
-
-            <option value="Female">
-              Female
-            </option>
-
-            <option value="Other">
-              Other
-            </option>
+            <option value="">Select Gender</option>
+            <option value="Male">Male</option>
+            <option value="Female">Female</option>
+            <option value="Other">Other</option>
           </select>
 
           <p className="mt-1 text-sm text-red-500">
@@ -697,9 +660,7 @@ export default function EmployeeForm() {
         <div>
           <label className="mb-2 block">
             Date of Birth{" "}
-            <span className="text-red-500">
-              *
-            </span>
+            <span className="text-red-500">*</span>
           </label>
 
           <input
@@ -718,23 +679,16 @@ export default function EmployeeForm() {
         <div>
           <label className="mb-2 block">
             Department{" "}
-            <span className="text-red-500">
-              *
-            </span>
+            <span className="text-red-500">*</span>
           </label>
 
           <input
-            {...register(
-              "department"
-            )}
+            {...register("department")}
             className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3"
           />
 
           <p className="mt-1 text-sm text-red-500">
-            {
-              errors.department
-                ?.message
-            }
+            {errors.department?.message}
           </p>
         </div>
 
@@ -743,23 +697,16 @@ export default function EmployeeForm() {
         <div>
           <label className="mb-2 block">
             Designation{" "}
-            <span className="text-red-500">
-              *
-            </span>
+            <span className="text-red-500">*</span>
           </label>
 
           <input
-            {...register(
-              "designation"
-            )}
+            {...register("designation")}
             className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3"
           />
 
           <p className="mt-1 text-sm text-red-500">
-            {
-              errors.designation
-                ?.message
-            }
+            {errors.designation?.message}
           </p>
         </div>
 
@@ -768,24 +715,17 @@ export default function EmployeeForm() {
         <div>
           <label className="mb-2 block">
             Joining Date{" "}
-            <span className="text-red-500">
-              *
-            </span>
+            <span className="text-red-500">*</span>
           </label>
 
           <input
             type="date"
-            {...register(
-              "joiningDate"
-            )}
+            {...register("joiningDate")}
             className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3"
           />
 
           <p className="mt-1 text-sm text-red-500">
-            {
-              errors.joiningDate
-                ?.message
-            }
+            {errors.joiningDate?.message}
           </p>
         </div>
 
@@ -794,43 +734,22 @@ export default function EmployeeForm() {
         <div>
           <label className="mb-2 block">
             Employment Type{" "}
-            <span className="text-red-500">
-              *
-            </span>
+            <span className="text-red-500">*</span>
           </label>
 
           <select
-            {...register(
-              "employmentType"
-            )}
+            {...register("employmentType")}
             className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3"
           >
-            <option value="">
-              Select Type
-            </option>
-
-            <option value="Full Time">
-              Full Time
-            </option>
-
-            <option value="Part Time">
-              Part Time
-            </option>
-
-            <option value="Contract">
-              Contract
-            </option>
-
-            <option value="Intern">
-              Intern
-            </option>
+            <option value="">Select Type</option>
+            <option value="Full Time">Full Time</option>
+            <option value="Part Time">Part Time</option>
+            <option value="Contract">Contract</option>
+            <option value="Intern">Intern</option>
           </select>
 
           <p className="mt-1 text-sm text-red-500">
-            {
-              errors.employmentType
-                ?.message
-            }
+            {errors.employmentType?.message}
           </p>
         </div>
 
@@ -839,9 +758,7 @@ export default function EmployeeForm() {
         <div className="md:col-span-2">
           <label className="mb-2 block">
             Address{" "}
-            <span className="text-red-500">
-              *
-            </span>
+            <span className="text-red-500">*</span>
           </label>
 
           <textarea
@@ -852,6 +769,58 @@ export default function EmployeeForm() {
 
           <p className="mt-1 text-sm text-red-500">
             {errors.address?.message}
+          </p>
+        </div>
+
+        {/* Reports Access */}
+
+        <div className="md:col-span-2 rounded-xl border border-slate-700 bg-slate-800 p-4">
+          <div className="flex items-center justify-between gap-4">
+
+            <div>
+              <h3 className="font-semibold text-white">
+                Reports Access
+              </h3>
+
+              <p className="mt-1 text-sm text-slate-400">
+                Allow this employee to access the Reports section.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() =>
+                setReportsAccess((prev) => !prev)
+              }
+              className={`relative h-7 w-14 rounded-full transition ${
+                reportsAccess
+                  ? "bg-cyan-600"
+                  : "bg-slate-600"
+              }`}
+              aria-label="Toggle Reports Access"
+              aria-pressed={reportsAccess}
+            >
+              <span
+                className={`absolute top-1 h-5 w-5 rounded-full bg-white transition ${
+                  reportsAccess
+                    ? "left-8"
+                    : "left-1"
+                }`}
+              />
+            </button>
+
+          </div>
+
+          <p
+            className={`mt-3 text-sm ${
+              reportsAccess
+                ? "text-green-400"
+                : "text-slate-400"
+            }`}
+          >
+            {reportsAccess
+              ? "Reports Access Enabled"
+              : "Reports Access Disabled"}
           </p>
         </div>
 
@@ -872,10 +841,11 @@ export default function EmployeeForm() {
                 ? "Updating..."
                 : "Creating..."
               : employeeId
-              ? "Update Employee"
-              : "Create Employee"}
+                ? "Update Employee"
+                : "Create Employee"}
           </button>
         </div>
+
       </form>
     </div>
   );
