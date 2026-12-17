@@ -17,9 +17,16 @@ export default function RoleGuard({
   const {
     employee,
     loading,
+    deviceStatus,
   } = useAuth();
 
   const router = useRouter();
+
+  const isEmployee = employee?.role === "employee";
+
+  const isDeviceAuthorized =
+    deviceStatus === "registered" ||
+    deviceStatus === "authorized";
 
   useEffect(() => {
     if (loading) return;
@@ -29,16 +36,31 @@ export default function RoleGuard({
       return;
     }
 
+    if (!allowedRoles.includes(employee.role)) {
+      router.replace("/unauthorized");
+      return;
+    }
+
+    // Device verification applies only to Employees.
     if (
-      !allowedRoles.includes(
-        employee.role
-      )
+      isEmployee &&
+      deviceStatus === "checking"
+    ) {
+      return;
+    }
+
+    if (
+      isEmployee &&
+      !isDeviceAuthorized
     ) {
       router.replace("/unauthorized");
     }
   }, [
     employee,
     loading,
+    deviceStatus,
+    isEmployee,
+    isDeviceAuthorized,
     allowedRoles,
     router,
   ]);
@@ -53,10 +75,26 @@ export default function RoleGuard({
 
   if (!employee) return null;
 
+  if (!allowedRoles.includes(employee.role)) {
+    return null;
+  }
+
+  // Block Employee pages until device verification completes.
   if (
-    !allowedRoles.includes(
-      employee.role
-    )
+    isEmployee &&
+    deviceStatus === "checking"
+  ) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-slate-950 text-white">
+        Verifying Device...
+      </div>
+    );
+  }
+
+  // Pending or failed device verification cannot access Employee pages.
+  if (
+    isEmployee &&
+    !isDeviceAuthorized
   ) {
     return null;
   }

@@ -13,6 +13,7 @@ import {
   Settings,
   LogOut,
   MapPin,
+  Smartphone,
 } from "lucide-react";
 
 import { logout } from "@/services/authService";
@@ -47,6 +48,11 @@ const menus = [
     title: "Reports",
     href: "/admin/reports",
     icon: BarChart3,
+  },
+  {
+    title: "Device Requests",
+    href: "/admin/device-requests",
+    icon: Smartphone,
   },
   {
     title: "Settings",
@@ -139,47 +145,47 @@ export default function AdminSidebar() {
 
       {/* Mobile Bottom Navigation */}
 
-<nav className="fixed bottom-0 left-0 z-50 w-full border-t border-slate-800 bg-slate-900 md:hidden">
+      <nav className="fixed bottom-0 left-0 z-50 w-full border-t border-slate-800 bg-slate-900 md:hidden">
 
-  <div className="flex items-center gap-2 overflow-x-auto px-2 py-2">
+        <div className="flex items-center gap-2 overflow-x-auto px-2 py-2">
 
-    {menus.map((menu) => {
-      const Icon = menu.icon;
-      const active = isActive(menu.href);
+          {menus.map((menu) => {
+            const Icon = menu.icon;
+            const active = isActive(menu.href);
 
-      return (
-        <Link
-          key={menu.title}
-          href={menu.href}
-          className={`flex min-w-[68px] shrink-0 flex-col items-center gap-1 rounded-lg px-2 py-2 text-center transition ${
-            active
-              ? "text-cyan-400"
-              : "text-slate-400"
-          }`}
-        >
-          <Icon size={21} />
+            return (
+              <Link
+                key={menu.title}
+                href={menu.href}
+                className={`flex min-w-[68px] shrink-0 flex-col items-center gap-1 rounded-lg px-2 py-2 text-center transition ${
+                  active
+                    ? "text-cyan-400"
+                    : "text-slate-400"
+                }`}
+              >
+                <Icon size={21} />
 
-          <span className="text-[10px] font-medium">
-            {menu.title}
-          </span>
-        </Link>
-      );
-    })}
+                <span className="text-[10px] font-medium">
+                  {menu.title}
+                </span>
+              </Link>
+            );
+          })}
 
-    <button
-      type="button"
-      onClick={handleLogout}
-      className="flex min-w-[68px] shrink-0 flex-col items-center gap-1 px-2 py-2 text-red-400"
-    >
-      <LogOut size={21} />
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="flex min-w-[68px] shrink-0 flex-col items-center gap-1 px-2 py-2 text-red-400"
+          >
+            <LogOut size={21} />
 
-      <span className="text-[10px] font-medium">
-        Logout
-      </span>
-    </button>
+            <span className="text-[10px] font-medium">
+              Logout
+            </span>
+          </button>
 
-  </div>
-</nav>
+        </div>
+      </nav>
     </>
   );
 }

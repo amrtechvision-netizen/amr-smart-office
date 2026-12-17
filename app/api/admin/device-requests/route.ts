@@ -3,51 +3,91 @@ import { Timestamp } from "firebase-admin/firestore";
 
 import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
 
-export async function POST(request: NextRequest) {
+async function verifyAdmin(request: NextRequest) {
+  const authorization = request.headers.get("authorization");
+
+  if (!authorization?.startsWith("Bearer ")) {
+    throw new Error("AUTH_REQUIRED");
+  }
+
+  const token = authorization.substring(7);
+  const decoded = await adminAuth.verifyIdToken(token);
+
+  const adminSnapshot = await adminDb
+    .collection("employees")
+    .where("uid", "==", decoded.uid)
+    .limit(1)
+    .get();
+
+  if (adminSnapshot.empty) {
+    throw new Error("ADMIN_NOT_FOUND");
+  }
+
+  const admin = adminSnapshot.docs[0].data();
+
+  if (
+    admin.role !== "admin" ||
+    admin.status !== "Active" ||
+    !admin.companyId
+  ) {
+    throw new Error("ADMIN_ACCESS_DENIED");
+  }
+
+  return {
+    uid: decoded.uid,
+    companyId: admin.companyId,
+  };
+}
+
+// GET: Fetch only this Admin's company requests
+export async function GET(request: NextRequest) {
   try {
-    // 1. Verify Firebase Authentication
-    const authorization = request.headers.get("authorization");
+    const admin = await verifyAdmin(request);
 
-    if (!authorization?.startsWith("Bearer ")) {
-      return NextResponse.json(
-        { error: "Authentication required" },
-        { status: 401 }
-      );
-    }
-
-    const token = authorization.substring(7);
-    const decoded = await adminAuth.verifyIdToken(token);
-
-    // 2. Verify Company Admin
-    const adminSnapshot = await adminDb
-      .collection("employees")
-      .where("uid", "==", decoded.uid)
-      .limit(1)
+    const snapshot = await adminDb
+      .collection("deviceChangeRequests")
+      .where("companyId", "==", admin.companyId)
       .get();
 
-    if (adminSnapshot.empty) {
-      return NextResponse.json(
-        { error: "Admin record not found" },
-        { status: 403 }
-      );
-    }
+    const requests = snapshot.docs
+      .map((doc) => ({
+        id: doc.id,
+        ...doc.data(),
+        requestedAt: doc.data().requestedAt?.toDate?.()?.toISOString() || null,
+      }))
+      .sort((a: any, b: any) => {
+        return (
+          new Date(b.requestedAt || 0).getTime() -
+          new Date(a.requestedAt || 0).getTime()
+        );
+      });
 
-    const admin = adminSnapshot.docs[0].data();
+    return NextResponse.json({
+      success: true,
+      requests,
+    });
+  } catch (error: any) {
+    console.error("Device Requests Fetch Error:", error);
 
-    if (
-      admin.role !== "admin" ||
-      admin.status !== "Active" ||
-      !admin.companyId
-    ) {
-      return NextResponse.json(
-        { error: "Company Admin access required" },
-        { status: 403 }
-      );
-    }
+    const status =
+      error.message === "AUTH_REQUIRED" ? 401 :
+      error.message === "ADMIN_NOT_FOUND" ? 403 :
+      error.message === "ADMIN_ACCESS_DENIED" ? 403 :
+      500;
 
-    // 3. Read request details
+    return NextResponse.json(
+      { error: error.message || "Unable to fetch device requests" },
+      { status }
+    );
+  }
+}
+
+// POST: Approve or Reject a device request
+export async function POST(request: NextRequest) {
+  try {
+    const admin = await verifyAdmin(request);
+
     const body = await request.json();
-
     const { requestId, action } = body;
 
     if (
@@ -73,7 +113,6 @@ export async function POST(request: NextRequest) {
 
       const deviceRequest = requestSnapshot.data()!;
 
-      // 4. Verify company ownership
       if (deviceRequest.companyId !== admin.companyId) {
         throw new Error("COMPANY_ACCESS_DENIED");
       }
@@ -106,13 +145,12 @@ export async function POST(request: NextRequest) {
         transaction.update(requestRef, {
           status: "Rejected",
           rejectedAt: Timestamp.now(),
-          rejectedBy: decoded.uid,
+          rejectedBy: admin.uid,
         });
 
         return "rejected";
       }
 
-      // 5. Approve only the requested device
       const deviceRef = adminDb
         .collection("deviceRegistrations")
         .doc(deviceRequest.uid);
@@ -130,7 +168,8 @@ export async function POST(request: NextRequest) {
         throw new Error("INVALID_DEVICE_KEY");
       }
 
-      // 6. Activate new device and revoke previous device
+      const now = Timestamp.now();
+
       transaction.set(deviceRef, {
         uid: deviceRequest.uid,
         companyId: employee.companyId,
@@ -138,20 +177,19 @@ export async function POST(request: NextRequest) {
         publicKey: requestedKey,
         keyId: deviceRequest.requestedKeyId,
         status: "Active",
-        registeredAt: Timestamp.now(),
-        lastVerifiedAt: Timestamp.now(),
+        registeredAt: now,
+        lastVerifiedAt: now,
         previousKeyId: deviceSnapshot.exists
           ? deviceSnapshot.data()?.keyId || null
           : null,
-        approvedBy: decoded.uid,
-        approvedAt: Timestamp.now(),
+        approvedBy: admin.uid,
+        approvedAt: now,
       });
 
-      // 7. Mark approval as consumed
       transaction.update(requestRef, {
         status: "Approved",
-        approvedAt: Timestamp.now(),
-        approvedBy: decoded.uid,
+        approvedAt: now,
+        approvedBy: admin.uid,
         consumed: true,
       });
 
@@ -162,11 +200,13 @@ export async function POST(request: NextRequest) {
       success: true,
       status: result,
     });
-
   } catch (error: any) {
     console.error("Device Approval Error:", error);
 
     const messages: Record<string, number> = {
+      AUTH_REQUIRED: 401,
+      ADMIN_NOT_FOUND: 403,
+      ADMIN_ACCESS_DENIED: 403,
       REQUEST_NOT_FOUND: 404,
       COMPANY_ACCESS_DENIED: 403,
       REQUEST_ALREADY_PROCESSED: 409,

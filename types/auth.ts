@@ -49,10 +49,17 @@ export interface EmployeeUser {
   permissions?: Record<string, boolean>;
 }
 
+export type DeviceStatus =
+  | "checking"
+  | "not_required"
+  | "registered"
+  | "authorized"
+  | "pending"
+  | "error";
+
 export interface AuthContextType {
   user: User | null;
-
   employee: EmployeeUser | null;
-
   loading: boolean;
+  deviceStatus: DeviceStatus;
 }
