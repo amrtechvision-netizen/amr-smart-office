@@ -91,21 +91,15 @@ export default function StatsCards() {
     },
 
     {
-      title: "Attendance Today",
-      value: stats.attendance,
-      color: "from-orange-500 to-red-500",
-      icon: <Clock3 size={34} />,
+  title: "Attendance Today",
+  value: stats.attendance,
+  color: "from-orange-500 to-red-500",
+  icon: <Clock3 size={34} />,
 
-      onClick: () => {
-        /*
-         * Attendance company-wise open hogi.
-         * Pehle company select karenge.
-         */
-        router.push(
-          "/superadmin/companies"
-        );
-      },
-    },
+  onClick: () => {
+  router.push("/superadmin/attendance");
+},
+},
   ];
 
   return (
