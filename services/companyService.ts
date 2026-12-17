@@ -85,9 +85,7 @@ export async function createCompany(
     );
   }
 
-  /**
-   * Check duplicate Company ID
-   */
+  // Check duplicate Company ID
   const existingQuery = query(
     collection(db, "companies"),
     where(
@@ -107,9 +105,31 @@ export async function createCompany(
     );
   }
 
-  /**
-   * Create company
-   */
+  // Generate unique Company Code
+  const companyCode =
+    `AMR-${normalizedCompanyId}`;
+
+  // Check duplicate Company Code
+  const codeQuery = query(
+    collection(db, "companies"),
+    where(
+      "companyCode",
+      "==",
+      companyCode
+    ),
+    limit(1)
+  );
+
+  const codeSnapshot =
+    await getDocs(codeQuery);
+
+  if (!codeSnapshot.empty) {
+    throw new Error(
+      "Company Code already exists."
+    );
+  }
+
+  // Create company
   return await addDoc(
     collection(db, "companies"),
     {
@@ -117,6 +137,8 @@ export async function createCompany(
 
       companyId:
         normalizedCompanyId,
+
+      companyCode,
 
       employeeCount: 0,
 
@@ -126,26 +148,6 @@ export async function createCompany(
         serverTimestamp(),
     }
   );
-}
-
-/**
- * =========================================================
- * GET ALL COMPANIES
- * =========================================================
- */
-export async function getCompanies(): Promise<
-  Company[]
-> {
-  const snapshot = await getDocs(
-    collection(db, "companies")
-  );
-
-  return snapshot.docs.map(
-    (companyDoc) => ({
-      id: companyDoc.id,
-      ...companyDoc.data(),
-    })
-  ) as Company[];
 }
 
 /**
@@ -257,4 +259,19 @@ export async function getRecentCompanies(): Promise<
       ...companyDoc.data(),
     })
   ) as Company[];
+}
+/**
+ * =========================================================
+ * GET ALL COMPANIES
+ * =========================================================
+ */
+export async function getCompanies(): Promise<Company[]> {
+  const snapshot = await getDocs(
+    collection(db, "companies")
+  );
+
+  return snapshot.docs.map((companyDoc) => ({
+    id: companyDoc.id,
+    ...companyDoc.data(),
+  })) as Company[];
 }

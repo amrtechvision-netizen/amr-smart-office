@@ -1,7 +1,11 @@
 export interface Company {
   id?: string;
 
+  // Manual Company ID
   companyId: string;
+
+  // System-generated Company Code
+  companyCode?: string;
 
   companyName: string;
 
