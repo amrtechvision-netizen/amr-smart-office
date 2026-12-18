@@ -1272,6 +1272,12 @@ async function handleDownloadSalarySlipPDF() {
       `LOP Days: ${
         selectedSalarySlip.lopDays
       }`,
+      `OT Hours: ${
+  Number(selectedSalarySlip.overtimeHours || 0).toFixed(2)
+}`,
+`OT Amount: ${
+  formatMoney(selectedSalarySlip.overtimeAmount || 0)
+}`,
     ];
 
     attendanceLines.forEach(
@@ -1351,6 +1357,12 @@ async function handleDownloadSalarySlipPDF() {
           selectedSalarySlip.lopDeduction
         )}`,
       ],
+      [
+  "Overtime Amount",
+  `+ ${formatMoney(
+    selectedSalarySlip.overtimeAmount || 0
+  )}`,
+],
     ];
 
     salaryLines.forEach(
@@ -1481,6 +1493,8 @@ async function handleDownloadSalarySlipPDF() {
     let holiday = 0;
     let leave = 0;
     let lopDays = 0;
+    let overtimeHours = 0;
+let overtimeAmount = 0;
 
     records.forEach(
       (record) => {
@@ -1528,6 +1542,11 @@ async function handleDownloadSalarySlipPDF() {
           Number(
             record.lopDays
           ) || 0;
+          overtimeHours +=
+  Number(record.overtimeHours) || 0;
+
+overtimeAmount +=
+  Number(record.overtimeAmount) || 0;
       }
     );
 
@@ -1552,6 +1571,8 @@ async function handleDownloadSalarySlipPDF() {
       leave,
 
       lopDays,
+      overtimeHours,
+overtimeAmount,
     };
   }, [records]);
 
@@ -1812,6 +1833,17 @@ async function handleDownloadSalarySlipPDF() {
             )}
             className="text-red-400"
           />
+          <SummaryCard
+  title="Total OT Hours"
+  value={`${summary.overtimeHours.toFixed(2)} hrs`}
+  className="text-yellow-400"
+/>
+
+<SummaryCard
+  title="Total OT Amount"
+  value={formatMoney(summary.overtimeAmount)}
+  className="text-green-400"
+/>
 
           <SummaryCard
             title="Gross Payable"
@@ -1886,7 +1918,20 @@ async function handleDownloadSalarySlipPDF() {
                 className="text-orange-400"
               />
 
-            </div>
+              <MiniSummary
+  title="OT Hours"
+  value={`${summary.overtimeHours.toFixed(2)} hrs`}
+  className="text-yellow-400"
+/>
+
+<MiniSummary
+  title="OT Amount"
+  value={formatMoney(summary.overtimeAmount)}
+  className="text-green-400"
+/>
+
+            
+           </div>
           </div>
         )}
 
@@ -2019,6 +2064,14 @@ async function handleDownloadSalarySlipPDF() {
                     <th className="px-4 py-4">
                       LOP Deduction
                     </th>
+
+                    <th className="px-4 py-4">
+  OT Hours
+</th>
+
+<th className="px-4 py-4">
+  OT Amount
+</th>
 
                     <th className="px-4 py-4">
                       Gross Payable
@@ -2158,6 +2211,18 @@ async function handleDownloadSalarySlipPDF() {
                           )}
                         </td>
 
+                        {/* OT HOURS */}
+
+<td className="px-4 py-4 font-semibold text-yellow-400">
+  {Number(record.overtimeHours || 0).toFixed(2)}
+</td>
+
+{/* OT AMOUNT */}
+
+<td className="px-4 py-4 font-semibold text-green-400">
+  {formatMoney(record.overtimeAmount || 0)}
+</td>
+
                         {/* GROSS PAYABLE */}
 
                         <td className="px-4 py-4 font-bold text-green-400">
@@ -2276,6 +2341,15 @@ async function handleDownloadSalarySlipPDF() {
                   Per Day Salary × LOP Days
                 </p>
               </div>
+              <div className="rounded-xl bg-slate-800 p-4">
+  <p className="text-xs text-slate-400">
+    Overtime Amount
+  </p>
+
+  <p className="mt-1 text-sm text-slate-300">
+    (Monthly Gross Salary ÷ 30 ÷ 6) × OT Hours
+  </p>
+</div>
 
               <div className="rounded-xl bg-slate-800 p-4">
                 <p className="text-xs text-slate-400">
@@ -2294,7 +2368,7 @@ async function handleDownloadSalarySlipPDF() {
                 </p>
 
                 <p className="mt-1 text-sm text-slate-300">
-                  Gross Salary − LOP Deduction
+                  Gross Salary − LOP Deduction + OT Amount
                 </p>
               </div>
 
@@ -2749,6 +2823,25 @@ async function handleDownloadSalarySlipPDF() {
               <p className="mt-1 text-lg font-bold text-slate-900">
                 {selectedSalarySlip.lopDays ?? 0}
               </p>
+              <div className="rounded-lg border border-slate-300 p-3">
+  <p className="text-xs text-slate-500">
+    OT Hours
+  </p>
+
+  <p className="mt-1 text-lg font-bold text-slate-900">
+    {Number(selectedSalarySlip.overtimeHours || 0).toFixed(2)} hrs
+  </p>
+</div>
+
+<div className="rounded-lg border border-slate-300 p-3">
+  <p className="text-xs text-slate-500">
+    OT Amount
+  </p>
+
+  <p className="mt-1 text-lg font-bold text-green-700">
+    {formatMoney(selectedSalarySlip.overtimeAmount || 0)}
+  </p>
+</div>
             </div>
 
           </div>
@@ -2849,6 +2942,15 @@ async function handleDownloadSalarySlipPDF() {
                   selectedSalarySlip.lopDeduction
                 )}
               </span>
+              <div className="grid grid-cols-2 border-t border-slate-200 px-4 py-3">
+  <span className="text-sm font-semibold text-green-700">
+    Overtime Amount
+  </span>
+
+  <span className="text-right text-sm font-bold text-green-700">
+    + {formatMoney(selectedSalarySlip.overtimeAmount || 0)}
+  </span>
+</div>
             </div>
 
           </div>
@@ -2869,7 +2971,7 @@ async function handleDownloadSalarySlipPDF() {
               </p>
 
               <p className="mt-1 text-sm text-slate-600">
-                Gross Salary − LOP Deduction
+                Gross Salary − LOP Deduction + Overtime Amount
               </p>
             </div>
 
@@ -3102,6 +3204,15 @@ async function handleDownloadSalarySlipPDF() {
                     )}
                   </span>
                 </div>
+                <div className="flex items-center justify-between">
+  <span className="text-sm text-slate-400">
+    Overtime Amount
+  </span>
+
+  <span className="font-semibold text-green-400">
+    + {formatMoney(selectedPayment.overtimeAmount || 0)}
+  </span>
+</div>
 
                 <div className="border-t border-slate-800 pt-3">
 

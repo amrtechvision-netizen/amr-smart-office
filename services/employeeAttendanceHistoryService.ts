@@ -22,6 +22,7 @@ import {
 import {
   getEmployeeById,
 } from "@/services/employeeService";
+
 import { MonthlyAttendanceDayType } from "./monthlyAttendanceService";
 
 /* =========================================================
@@ -49,6 +50,8 @@ export interface MonthlyAttendanceRecord {
   lateMinutes: number;
   earlyMinutes: number;
 
+  overtimeMinutes: number;
+
   punchRecords: any[];
 }
 
@@ -62,6 +65,8 @@ export interface MonthlyAttendanceSummary {
 
   totalLateMinutes: number;
   totalEarlyMinutes: number;
+
+  totalOvertimeMinutes: number;
 }
 
 interface Shift {
@@ -214,13 +219,6 @@ function getTodayDateString() {
 
 /* =========================================================
 NORMALIZE EMPLOYEE JOINING DATE
-
-Supported:
-
-2026-07-15
-Date
-Firestore Timestamp
-Timestamp-like object
 ========================================================= */
 
 function normalizeJoiningDate(
@@ -229,10 +227,6 @@ function normalizeJoiningDate(
   if (!value) {
     return null;
   }
-
-  /* -------------------------------------------------------
-  STRING
-  ------------------------------------------------------- */
 
   if (
     typeof value === "string"
@@ -275,10 +269,6 @@ function normalizeJoiningDate(
     return null;
   }
 
-  /* -------------------------------------------------------
-  JAVASCRIPT DATE
-  ------------------------------------------------------- */
-
   if (
     value instanceof Date
   ) {
@@ -296,10 +286,6 @@ function normalizeJoiningDate(
       value.getDate()
     );
   }
-
-  /* -------------------------------------------------------
-  FIRESTORE TIMESTAMP
-  ------------------------------------------------------- */
 
   if (
     typeof value?.toDate ===
@@ -321,10 +307,6 @@ function normalizeJoiningDate(
       );
     }
   }
-
-  /* -------------------------------------------------------
-  TIMESTAMP-LIKE OBJECT
-  ------------------------------------------------------- */
 
   if (
     typeof value?.seconds ===
@@ -887,6 +869,119 @@ function calculateEarlyMinutes(
 }
 
 /* =========================================================
+OVERTIME CALCULATION
+
+IMPORTANT RULE:
+
+1. Actual late arrival is calculated
+   without grace period.
+
+2. Late arrival offsets extra work
+   after scheduled shift end.
+
+3. Only remaining adjusted minutes
+   count as overtime.
+
+4. Minimum overtime = 60 minutes.
+
+5. OT must use strictly assigned shift.
+========================================================= */
+
+function calculateOvertimeMinutes(
+  date: string,
+  firstPunchIn: Date | null,
+  lastPunchOut: Date | null,
+  assignedShift: Shift | null
+): number {
+  /*
+   * No valid punch-in or punch-out:
+   * No overtime.
+   */
+  if (
+    !firstPunchIn ||
+    !lastPunchOut
+  ) {
+    return 0;
+  }
+
+  /*
+   * No assigned shift:
+   * No overtime.
+   */
+  if (
+    !assignedShift?.startTime ||
+    !assignedShift?.endTime
+  ) {
+    return 0;
+  }
+
+  const shiftStart =
+    getShiftStart(
+      date,
+      assignedShift
+    );
+
+  const shiftEnd =
+    getShiftEnd(
+      date,
+      assignedShift
+    );
+
+  if (
+    !shiftStart ||
+    !shiftEnd
+  ) {
+    return 0;
+  }
+
+  /*
+   * Actual late arrival.
+   *
+   * Grace is deliberately NOT used
+   * for overtime calculation.
+   */
+  const lateMinutes =
+    firstPunchIn > shiftStart
+      ? minutesBetween(
+          shiftStart,
+          firstPunchIn
+        )
+      : 0;
+
+  /*
+   * Extra work after scheduled
+   * shift end.
+   */
+  const extraMinutes =
+    lastPunchOut > shiftEnd
+      ? minutesBetween(
+          shiftEnd,
+          lastPunchOut
+        )
+      : 0;
+
+  /*
+   * Late arrival offsets extra work.
+   */
+  const adjustedOvertime =
+    Math.max(
+      0,
+      extraMinutes - lateMinutes
+    );
+
+  /*
+   * Minimum 1 full hour OT.
+   */
+  if (
+    adjustedOvertime < 60
+  ) {
+    return 0;
+  }
+
+  return adjustedOvertime;
+}
+
+/* =========================================================
 SORT ATTENDANCE RECORDS
 ========================================================= */
 
@@ -1089,9 +1184,11 @@ function getLastPunchOut(
 }
 
 /* =========================================================
-RESOLVE ASSIGNED SHIFT
+RESOLVE EMPLOYEE SHIFT
 
-Employee assignment is source of truth.
+Existing attendance shift resolution.
+Fallback is retained for existing
+attendance calculations only.
 ========================================================= */
 
 async function resolveEmployeeShift(
@@ -1145,6 +1242,73 @@ async function resolveEmployeeShift(
     fallbackShift ||
     null
   );
+}
+
+/* =========================================================
+RESOLVE STRICTLY ASSIGNED SHIFT FOR OT
+
+IMPORTANT:
+
+Overtime never uses the manual
+fallback shift.
+
+Only employeeAssignments.shiftId
+is accepted as the OT shift source.
+========================================================= */
+
+async function resolveAssignedShift(
+  assignment: any
+): Promise<Shift | null> {
+  const companyId =
+    assignment?.companyId;
+
+  const shiftId =
+    assignment?.shiftId;
+
+  if (
+    !companyId ||
+    !shiftId
+  ) {
+    console.warn(
+      "Overtime disabled: assigned company or shift is missing."
+    );
+
+    return null;
+  }
+
+  try {
+  const shifts = await getCompanyShifts(companyId);
+
+  const assignedShift = shifts.find(
+    (item: any) => item.id === shiftId
+  ) as Shift | undefined;
+
+  if (!assignedShift) {
+    console.warn(
+      "Overtime disabled: assigned shift was not found."
+    );
+
+    return null;
+  }
+
+  if (!assignedShift.startTime || !assignedShift.endTime) {
+    console.warn(
+      "Overtime disabled: assigned shift timings are missing."
+    );
+
+    return null;
+  }
+
+
+    return assignedShift as Shift;
+  } catch (error) {
+    console.error(
+      "Failed to resolve strictly assigned overtime shift:",
+      error
+    );
+
+    return null;
+  }
 }
 
 /* =========================================================
@@ -1315,6 +1479,9 @@ function createEmptyMonthlyResult(
 
       totalEarlyMinutes:
         0,
+
+      totalOvertimeMinutes:
+        0,
     };
 
   return {
@@ -1332,6 +1499,9 @@ function createEmptyMonthlyResult(
     year,
 
     formattedTotalWorkingHours:
+      formatMinutes(0),
+
+    formattedTotalOvertimeHours:
       formatMinutes(0),
   };
 }
@@ -1385,8 +1555,6 @@ export async function getMonthlyAttendance(
 
   /* =======================================================
   LOAD EMPLOYEE
-
-  Joining date comes from employee document.
   ======================================================= */
 
   const employee =
@@ -1405,22 +1573,6 @@ export async function getMonthlyAttendance(
       (employee as any)
         ?.joiningDate
     );
-
-  /*
-   * Joining date missing:
-   *
-   * We do NOT guess.
-   *
-   * Existing attendance should not
-   * suddenly be treated as valid from
-   * an unknown joining date.
-   *
-   * For compatibility, if joiningDate
-   * is missing we use month start.
-   *
-   * You can later make joiningDate
-   * mandatory at employee creation.
-   */
 
   /* =======================================================
   MONTH RANGE
@@ -1464,18 +1616,6 @@ export async function getMonthlyAttendance(
   const currentMonth =
     today.getMonth() + 1;
 
-  /* =======================================================
-  FUTURE MONTH
-
-  Example:
-
-  Today = 2026-08-09
-
-  September 2026 = EMPTY
-
-  October 2026 = EMPTY
-  ======================================================= */
-
   const isFutureYear =
     year >
     currentYear;
@@ -1517,21 +1657,6 @@ export async function getMonthlyAttendance(
 
   /* =======================================================
   EFFECTIVE START DATE
-
-  Normal:
-
-  month start
-
-  Joining month:
-
-  joining date
-
-  Example:
-
-  Joining = 2026-07-15
-  July = 2026-07-01 -> 2026-07-15
-
-  August = 2026-08-01 -> 2026-08-01
   ======================================================= */
 
   let effectiveStartDate =
@@ -1548,14 +1673,6 @@ export async function getMonthlyAttendance(
 
   /* =======================================================
   EMPLOYEE JOINS AFTER SELECTED MONTH
-
-  Example:
-
-  Joining = 2026-08-15
-
-  Selected = July 2026
-
-  Result = EMPTY
   ======================================================= */
 
   if (
@@ -1571,16 +1688,6 @@ export async function getMonthlyAttendance(
 
   /* =======================================================
   EMPLOYEE JOINING DATE ITSELF IS FUTURE
-
-  Example:
-
-  Today = 2026-08-09
-  Joining = 2026-08-15
-
-  August = EMPTY
-
-  We never generate future
-  employee attendance.
   ======================================================= */
 
   if (
@@ -1596,16 +1703,6 @@ export async function getMonthlyAttendance(
 
   /* =======================================================
   EFFECTIVE END DATE
-
-  Past month:
-
-  month end
-
-  Current month:
-
-  today
-
-  Never beyond today.
   ======================================================= */
 
   let effectiveEndDate =
@@ -1674,6 +1771,13 @@ export async function getMonthlyAttendance(
 
   /* =======================================================
   ASSIGNED SHIFT
+
+  effectiveShift:
+  Existing attendance calculations.
+
+  overtimeShift:
+  Strictly assigned shift only.
+  No fallback is allowed for OT.
   ======================================================= */
 
   const effectiveShift =
@@ -1682,21 +1786,13 @@ export async function getMonthlyAttendance(
       shift
     );
 
+  const overtimeShift =
+    await resolveAssignedShift(
+      assignment
+    );
+
   /* =======================================================
   LOAD ATTENDANCE
-
-  IMPORTANT:
-
-  Query only the valid employee
-  attendance period.
-
-  Overnight shift needs one previous
-  day and one next day only for punch
-  matching.
-
-  But generated report records still
-  remain inside effectiveStartDate
-  -> effectiveEndDate.
   ======================================================= */
 
   let attendance:
@@ -1723,17 +1819,6 @@ export async function getMonthlyAttendance(
         )
       : effectiveEndDate;
 
-  /*
-   * Safety:
-   *
-   * For overnight query, we may need
-   * next-day punch-out, but never query
-   * beyond today's attendance data.
-   *
-   * If today is the effective end date,
-   * tomorrow's punch-out cannot exist as
-   * a valid attendance record yet.
-   */
   const safeQueryEndDate =
     queryEndDate >
       todayDate
@@ -1755,15 +1840,6 @@ export async function getMonthlyAttendance(
 
   /* =======================================================
   EXTRA ATTENDANCE SAFETY
-
-  Never allow attendance after today.
-
-  Never allow attendance outside the
-  employee's valid attendance period.
-
-  Overnight helper may require previous
-  day / next day punches, so we do NOT
-  filter those out before getRecordsForWorkDate.
   ======================================================= */
 
   attendance =
@@ -1782,15 +1858,6 @@ export async function getMonthlyAttendance(
           return false;
         }
 
-        /*
-         * For normal records, keep the
-         * valid period.
-         *
-         * For overnight shifts, allow
-         * one boundary day on either side
-         * because the shift calculation
-         * may need those punches.
-         */
         if (
           overnight
         ) {
@@ -1825,8 +1892,6 @@ export async function getMonthlyAttendance(
 
   /* =======================================================
   LOAD ATTENDANCE SETTINGS
-
-  Weekly Off + Holidays.
   ======================================================= */
 
   let weeklyOffDays:
@@ -1952,6 +2017,11 @@ export async function getMonthlyAttendance(
   );
 
   console.log(
+    "Overtime Assigned Shift:",
+    overtimeShift?.id ?? null
+  );
+
+  console.log(
     "=============================================="
   );
 
@@ -1980,19 +2050,11 @@ export async function getMonthlyAttendance(
   let totalEarlyMinutes =
     0;
 
+  let totalOvertimeMinutes =
+    0;
+
   /* =======================================================
   LOOP ONLY VALID DATE RANGE
-
-  IMPORTANT:
-
-  We do NOT loop from day 1 blindly.
-
-  We loop from effectiveStartDate.
-
-  This is the permanent fix for:
-
-  - pre-joining dates
-  - future dates
   ======================================================= */
 
   let currentDate =
@@ -2002,9 +2064,6 @@ export async function getMonthlyAttendance(
     currentDate <=
     effectiveEndDate
   ) {
-    /*
-     * FINAL HARD SAFETY
-     */
     if (
       currentDate >
       todayDate
@@ -2062,226 +2121,64 @@ export async function getMonthlyAttendance(
       );
 
     /* =====================================================
-CALENDAR DESIGNATION
-===================================================== */
+    CALENDAR DESIGNATION
+    ===================================================== */
 
-const dayOfWeek =
-  dateObject.getDay();
+    const dayOfWeek =
+      dateObject.getDay();
 
-const isWeeklyOff =
-  weeklyOffDays.includes(
-    dayOfWeek
-  );
+    const isWeeklyOff =
+      weeklyOffDays.includes(
+        dayOfWeek
+      );
 
-const isHoliday =
-  Boolean(
-    holidayRecord
-  );
-
-/* =====================================================
-NO PUNCH + HOLIDAY
-===================================================== */
-
-if (
-  dayRecords.length === 0 &&
-  isHoliday
-) {
-  holiday++;
-
-  records.push({
-    date,
-
-    day:
-      dayName,
-
-    status:
-      "Holiday",
-
-    dayType:
-      "Holiday",
-
-    firstPunchIn:
-      null,
-
-    lastPunchOut:
-      null,
-
-    workingMinutes:
-      0,
-
-    lateMinutes:
-      0,
-
-    earlyMinutes:
-      0,
-
-    punchRecords:
-      [],
-  });
-
-  currentDate =
-    addDaysToDateString(
-      currentDate,
-      1
-    );
-
-  continue;
-}
-
-/* =====================================================
-NO PUNCH + WEEKLY OFF
-===================================================== */
-
-if (
-  dayRecords.length === 0 &&
-  isWeeklyOff
-) {
-  weeklyOff++;
-
-  records.push({
-    date,
-
-    day:
-      dayName,
-
-    status:
-      "Weekly Off",
-
-    dayType:
-      "Weekly Off",
-
-    firstPunchIn:
-      null,
-
-    lastPunchOut:
-      null,
-
-    workingMinutes:
-      0,
-
-    lateMinutes:
-      0,
-
-    earlyMinutes:
-      0,
-
-    punchRecords:
-      [],
-  });
-
-  currentDate =
-    addDaysToDateString(
-      currentDate,
-      1
-    );
-
-  continue;
-}
-
-/* =====================================================
-NO PUNCH + NORMAL WORKING DAY
-
-Absent
-===================================================== */
-
-if (
-  dayRecords.length === 0
-) {
-  absent++;
-
-  records.push({
-    date,
-
-    day:
-      dayName,
-
-    status:
-      "Absent",
-
-    dayType:
-      null,
-
-    firstPunchIn:
-      null,
-
-    lastPunchOut:
-      null,
-
-    workingMinutes:
-      0,
-
-    lateMinutes:
-      0,
-
-    earlyMinutes:
-      0,
-
-    punchRecords:
-      [],
-  });
-
-  currentDate =
-    addDaysToDateString(
-      currentDate,
-      1
-    );
-
-  continue;
-}
-
-/* =====================================================
-PUNCH EXISTS
-
-IMPORTANT:
-
-If employee punches on:
-
-- Weekly Off
-- Holiday
-
-then status remains Present.
-
-But dayType preserves the
-original calendar designation.
-===================================================== */
-
-const dayType:
-  MonthlyAttendanceDayType =
-  isHoliday
-    ? "Holiday"
-    : isWeeklyOff
-    ? "Weekly Off"
-    : null;
+    const isHoliday =
+      Boolean(
+        holidayRecord
+      );
 
     /* =====================================================
-    ABSENT
+    NO PUNCH + HOLIDAY
     ===================================================== */
 
     if (
-      dayRecords.length ===
-      0
+      dayRecords.length === 0 &&
+      isHoliday
     ) {
-      absent++;
+      holiday++;
 
       records.push({
         date,
 
-        day: dayName,
+        day:
+          dayName,
 
-        status: "Absent",
+        status:
+          "Holiday",
 
-        firstPunchIn: null,
+        dayType:
+          "Holiday",
 
-        lastPunchOut: null,
+        firstPunchIn:
+          null,
 
-        workingMinutes: 0,
+        lastPunchOut:
+          null,
 
-        lateMinutes: 0,
+        workingMinutes:
+          0,
 
-        earlyMinutes: 0,
+        lateMinutes:
+          0,
 
-        punchRecords: [],
-        dayType: ""
+        earlyMinutes:
+          0,
+
+        overtimeMinutes:
+          0,
+
+        punchRecords:
+          [],
       });
 
       currentDate =
@@ -2292,6 +2189,127 @@ const dayType:
 
       continue;
     }
+
+    /* =====================================================
+    NO PUNCH + WEEKLY OFF
+    ===================================================== */
+
+    if (
+      dayRecords.length === 0 &&
+      isWeeklyOff
+    ) {
+      weeklyOff++;
+
+      records.push({
+        date,
+
+        day:
+          dayName,
+
+        status:
+          "Weekly Off",
+
+        dayType:
+          "Weekly Off",
+
+        firstPunchIn:
+          null,
+
+        lastPunchOut:
+          null,
+
+        workingMinutes:
+          0,
+
+        lateMinutes:
+          0,
+
+        earlyMinutes:
+          0,
+
+        overtimeMinutes:
+          0,
+
+        punchRecords:
+          [],
+      });
+
+      currentDate =
+        addDaysToDateString(
+          currentDate,
+          1
+        );
+
+      continue;
+    }
+
+    /* =====================================================
+    NO PUNCH + NORMAL WORKING DAY
+    ===================================================== */
+
+    if (
+      dayRecords.length === 0
+    ) {
+      absent++;
+
+      records.push({
+        date,
+
+        day:
+          dayName,
+
+        status:
+          "Absent",
+
+        dayType:
+          null,
+
+        firstPunchIn:
+          null,
+
+        lastPunchOut:
+          null,
+
+        workingMinutes:
+          0,
+
+        lateMinutes:
+          0,
+
+        earlyMinutes:
+          0,
+
+        overtimeMinutes:
+          0,
+
+        punchRecords:
+          [],
+      });
+
+      currentDate =
+        addDaysToDateString(
+          currentDate,
+          1
+        );
+
+      continue;
+    }
+
+    /* =====================================================
+    PUNCH EXISTS
+
+    Worked on Weekly Off / Holiday:
+    status remains Present.
+    Calendar designation is retained.
+    ===================================================== */
+
+    const dayType:
+      MonthlyAttendanceDayType =
+      isHoliday
+        ? "Holiday"
+        : isWeeklyOff
+        ? "Weekly Off"
+        : null;
 
     /* =====================================================
     FIRST / LAST PUNCH
@@ -2339,6 +2357,21 @@ const dayType:
       );
 
     /* =====================================================
+    OVERTIME
+
+    Only strictly assigned shift
+    is used for overtime.
+    ===================================================== */
+
+    const overtimeMinutes =
+      calculateOvertimeMinutes(
+        date,
+        firstPunchIn,
+        lastPunchOut,
+        overtimeShift
+      );
+
+    /* =====================================================
     PRESENT
     ===================================================== */
 
@@ -2353,34 +2386,39 @@ const dayType:
     totalEarlyMinutes +=
       earlyMinutes;
 
+    totalOvertimeMinutes +=
+      overtimeMinutes;
+
     /* =====================================================
     RECORD
     ===================================================== */
 
     records.push({
-  date,
+      date,
 
-  day:
-    dayName,
+      day:
+        dayName,
 
-  status:
-    "Present",
+      status:
+        "Present",
 
-  dayType,
+      dayType,
 
-  firstPunchIn,
+      firstPunchIn,
 
-  lastPunchOut,
+      lastPunchOut,
 
-  workingMinutes,
+      workingMinutes,
 
-  lateMinutes,
+      lateMinutes,
 
-  earlyMinutes,
+      earlyMinutes,
 
-  punchRecords:
-    dayRecords,
-});
+      overtimeMinutes,
+
+      punchRecords:
+        dayRecords,
+    });
 
     currentDate =
       addDaysToDateString(
@@ -2391,12 +2429,6 @@ const dayType:
 
   /* =======================================================
   FINAL SAFETY FILTER
-
-  This is deliberately kept even though
-  the loop already has date restrictions.
-
-  It protects the service if the logic
-  changes later.
   ======================================================= */
 
   const safeRecords =
@@ -2435,9 +2467,6 @@ const dayType:
 
   /* =======================================================
   REBUILD SUMMARY FROM FINAL RECORDS
-
-  This guarantees summary can never
-  include hidden/out-of-range records.
   ======================================================= */
 
   present = 0;
@@ -2453,6 +2482,8 @@ const dayType:
   totalLateMinutes = 0;
 
   totalEarlyMinutes = 0;
+
+  totalOvertimeMinutes = 0;
 
   for (
     const record of safeRecords
@@ -2472,36 +2503,36 @@ const dayType:
     }
 
     if (
-  record.status ===
-  "Weekly Off"
-) {
-  weeklyOff++;
-}
+      record.status ===
+      "Weekly Off"
+    ) {
+      weeklyOff++;
+    }
 
-if (
-  record.status ===
-  "Holiday"
-) {
-  holiday++;
-}
+    if (
+      record.status ===
+      "Holiday"
+    ) {
+      holiday++;
+    }
 
-/*
- * Worked on Weekly Off / Holiday:
- * retain both Present and designation.
- */
-if (
-  record.status === "Present" &&
-  record.dayType === "Weekly Off"
-) {
-  weeklyOff++;
-}
+    /*
+     * Worked on Weekly Off / Holiday:
+     * retain both Present and designation.
+     */
+    if (
+      record.status === "Present" &&
+      record.dayType === "Weekly Off"
+    ) {
+      weeklyOff++;
+    }
 
-if (
-  record.status === "Present" &&
-  record.dayType === "Holiday"
-) {
-  holiday++;
-}
+    if (
+      record.status === "Present" &&
+      record.dayType === "Holiday"
+    ) {
+      holiday++;
+    }
 
     totalWorkingMinutes +=
       Number(
@@ -2518,6 +2549,12 @@ if (
     totalEarlyMinutes +=
       Number(
         record.earlyMinutes ||
+          0
+      );
+
+    totalOvertimeMinutes +=
+      Number(
+        record.overtimeMinutes ||
           0
       );
   }
@@ -2542,6 +2579,8 @@ if (
       totalLateMinutes,
 
       totalEarlyMinutes,
+
+      totalOvertimeMinutes,
     };
 
   /* =======================================================
@@ -2564,6 +2603,11 @@ if (
     formattedTotalWorkingHours:
       formatMinutes(
         totalWorkingMinutes
+      ),
+
+    formattedTotalOvertimeHours:
+      formatMinutes(
+        totalOvertimeMinutes
       ),
   };
 }

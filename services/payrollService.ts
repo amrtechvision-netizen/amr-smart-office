@@ -2201,3 +2201,85 @@ export async function getPayrollById(
     throw error;
   }
 }
+
+/**
+ * =========================================================
+ * EMPLOYEE - GET OWN PAYROLLS
+ * =========================================================
+ * Employee can only query payroll records matching
+ * their own companyId and business employeeId.
+ */
+
+export async function getEmployeePayrolls(
+  companyId: string,
+  employeeId: string,
+  month?: number,
+  year?: number
+): Promise<Payroll[]> {
+  const normalizedCompanyId = normalizeCompanyId(companyId);
+  const normalizedEmployeeId = normalizeEmployeeId(employeeId);
+
+  if (!normalizedCompanyId || !normalizedEmployeeId) {
+    return [];
+  }
+
+  const constraints: any[] = [
+    where("companyId", "==", normalizedCompanyId),
+    where("employeeId", "==", normalizedEmployeeId),
+  ];
+
+  if (month) {
+    constraints.push(where("month", "==", Number(month)));
+  }
+
+  if (year) {
+    constraints.push(where("year", "==", Number(year)));
+  }
+
+  const payrollQuery = query(
+    collection(db, PAYROLL_COLLECTION),
+    ...constraints
+  );
+
+  const snapshot = await getDocs(payrollQuery);
+
+  return snapshot.docs
+    .map((payrollDoc) => {
+      const data = payrollDoc.data();
+
+      return {
+        id: payrollDoc.id,
+        ...data,
+        companyId: normalizeCompanyId(data.companyId),
+        employeeId: normalizeEmployeeId(data.employeeId),
+        month: Number(data.month || 0),
+        year: Number(data.year || 0),
+        basicSalary: Number(data.basicSalary || 0),
+        grossSalary: Number(data.grossSalary || 0),
+        overtimeAmount: Number(data.overtimeAmount || 0),
+        bonusAmount: Number(data.bonusAmount || 0),
+        allowanceAmount: Number(data.allowanceAmount || 0),
+        pfAmount: Number(data.pfAmount || 0),
+        esiAmount: Number(data.esiAmount || 0),
+        professionalTaxAmount: Number(
+          data.professionalTaxAmount || 0
+        ),
+        tdsAmount: Number(data.tdsAmount || 0),
+        loanAmount: Number(data.loanAmount || 0),
+        otherDeductionAmount: Number(
+          data.otherDeductionAmount || 0
+        ),
+        totalDeductions: Number(data.totalDeductions || 0),
+        netSalary: Number(data.netSalary || 0),
+        status: data.status === "Paid"
+          ? "Paid"
+          : data.status === "Processed"
+            ? "Processed"
+            : "Draft",
+      } as Payroll;
+    })
+    .sort((a, b) => {
+      if (a.year !== b.year) return b.year - a.year;
+      return b.month - a.month;
+    });
+}

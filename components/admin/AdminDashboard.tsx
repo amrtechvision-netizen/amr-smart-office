@@ -50,21 +50,34 @@ export default function AdminDashboard() {
     try {
       setLoading(true);
 
-      // Fetch only records belonging to this company
+      // Today's local date
+      const now = new Date();
+
+      const today =
+        `${now.getFullYear()}-${String(
+          now.getMonth() + 1
+        ).padStart(2, "0")}-${String(
+          now.getDate()
+        ).padStart(2, "0")}`;
+
+      // Fetch company employees
       const employeesQuery = query(
         collection(db, "employees"),
         where("companyId", "==", employee.companyId)
       );
 
-      const snapshot = await getDocs(employeesQuery);
+      const employeesSnapshot = await getDocs(
+        employeesQuery
+      );
 
-      // Only actual employees, excluding Admin and Super Admin
-      const employees = snapshot.docs
-        .map((doc) => ({
+      const employees = employeesSnapshot.docs.map(
+        (doc) => ({
           id: doc.id,
           ...doc.data(),
-        })) as any[];
+        })
+      ) as any[];
 
+      // Only actual employees
       const onlyEmployees = employees.filter(
         (emp) => emp.role === "employee"
       );
@@ -74,11 +87,43 @@ export default function AdminDashboard() {
         (emp) => emp.status === "Active"
       );
 
+      // Fetch today's attendance for this company
+      const attendanceQuery = query(
+        collection(db, "attendance"),
+        where("companyId", "==", employee.companyId),
+        where("date", "==", today)
+      );
+
+      const attendanceSnapshot = await getDocs(
+        attendanceQuery
+      );
+
+      // Count each employee only once
+      const presentEmployeeIds = new Set<string>();
+
+      attendanceSnapshot.docs.forEach((attendanceDoc) => {
+        const attendance = attendanceDoc.data();
+
+        if (
+          attendance.type === "punch-in" &&
+          attendance.employeeId
+        ) {
+          presentEmployeeIds.add(
+            String(attendance.employeeId)
+          );
+        }
+      });
+
+      const todayPresent = presentEmployeeIds.size;
+
       setStats({
         totalEmployees: onlyEmployees.length,
         activeEmployees: activeEmployees.length,
-        todayPresent: 0,
-        todayAbsent: activeEmployees.length,
+        todayPresent,
+        todayAbsent: Math.max(
+  0,
+  activeEmployees.length - todayPresent
+),
       });
 
     } catch (error) {
