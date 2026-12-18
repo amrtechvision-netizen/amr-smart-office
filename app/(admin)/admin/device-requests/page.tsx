@@ -53,7 +53,20 @@ export default function DeviceRequestsPage() {
         cache: "no-store",
       });
 
-      const data = await response.json();
+      const responseText = await response.text();
+
+console.log("Device API Status:", response.status);
+console.log("Device API Response:", responseText);
+
+let data: any;
+
+try {
+  data = JSON.parse(responseText);
+} catch {
+  throw new Error(
+    `API returned HTML instead of JSON. Status: ${response.status}`
+  );
+}
 
       if (!response.ok) {
         throw new Error(data.error || "Unable to load device requests");
