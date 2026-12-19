@@ -131,7 +131,7 @@ export async function assignEmployeeSite(
       data.longitude,
 
     radius:
-      data.radius || 100,
+      data.radius || 200,
 
     shiftId:
       data.shiftId,
@@ -153,10 +153,11 @@ export interface EmployeeAssignment {
   workSiteId?: string;
 
   siteName?: string;
-  siteAddress?: string;
+siteAddress?: string;
 
-  shiftId?: string;
+radius?: number;
 
+shiftId?: string;
   assignedAt?: any;
   updatedAt?: any;
 

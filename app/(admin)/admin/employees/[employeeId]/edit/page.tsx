@@ -27,10 +27,15 @@ type FormData = {
   email: string;
   phone: string;
   uan: string;
+  gender: string;
+  dob: string;
   department: string;
   designation: string;
   joiningDate: string;
+  employmentType: string;
+  address: string;
   status: EmployeeStatus;
+  reports: boolean;
 };
 
 type Site = {
@@ -68,6 +73,15 @@ type Assignment = {
   shiftId?: string;
 };
 
+const inputClass =
+  "w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500";
+
+const readOnlyClass =
+  "w-full rounded-xl border border-slate-700 bg-slate-800 p-3 text-slate-400 outline-none";
+
+const labelClass =
+  "mb-2 block text-sm font-medium text-slate-200";
+
 export default function AdminEmployeeEdit() {
   const router = useRouter();
   const params = useParams();
@@ -87,18 +101,30 @@ export default function AdminEmployeeEdit() {
   const [savingAssignment, setSavingAssignment] =
     useState(false);
 
-  const [formData, setFormData] =
-    useState<FormData>({
-      firstName: "",
-      lastName: "",
-      email: "",
-      phone: "",
-      uan: "",
-      department: "",
-      designation: "",
-      joiningDate: "",
-      status: "Active",
-    });
+  const [formData, setFormData] = useState<FormData>({
+    firstName: "",
+    lastName: "",
+    email: "",
+    phone: "",
+    uan: "",
+    gender: "",
+    dob: "",
+    department: "",
+    designation: "",
+    joiningDate: "",
+    employmentType: "",
+    address: "",
+    status: "Active",
+    reports: false,
+  });
+
+  const [employeeInfo, setEmployeeInfo] = useState({
+    employeeId: "",
+    companyId: "",
+  });
+
+  const [existingPermissions, setExistingPermissions] =
+    useState<Record<string, any>>({});
 
   /*
    * =====================================================
@@ -118,6 +144,9 @@ export default function AdminEmployeeEdit() {
   const [selectedShiftId, setSelectedShiftId] =
     useState("");
 
+    const [selectedRadius, setSelectedRadius] =
+  useState("200");
+
   const [assignmentLoading, setAssignmentLoading] =
     useState(true);
 
@@ -132,157 +161,98 @@ export default function AdminEmployeeEdit() {
 
     if (!admin?.companyId) {
       setLoading(false);
-
-      toast.error(
-        "Company information not found"
-      );
-
+      toast.error("Company information not found");
       return;
     }
 
     if (!employeeId) {
       setLoading(false);
-
-      toast.error(
-        "Employee ID is missing"
-      );
-
+      toast.error("Employee ID is missing");
       return;
     }
 
     loadEmployee();
-  }, [
-    authLoading,
-    admin,
-    employeeId,
-  ]);
+  }, [authLoading, admin, employeeId]);
 
   async function loadEmployee() {
     try {
       setLoading(true);
 
       if (!employeeId) {
-        throw new Error(
-          "Employee ID is missing"
-        );
+        throw new Error("Employee ID is missing");
       }
 
       if (!admin?.companyId) {
-        throw new Error(
-          "Company information not found"
-        );
+        throw new Error("Company information not found");
       }
 
-      const employee =
-        await getEmployeeById(
-          employeeId
-        );
+      const employee = await getEmployeeById(employeeId);
 
       if (!employee) {
-        throw new Error(
-          "Employee not found"
-        );
+        throw new Error("Employee not found");
       }
 
       /*
-       * Security check:
-       * Company Admin sirf apni company
-       * ke employee ko edit karega.
+       * Company ownership security check.
+       * Company Admin sirf apni company ke employees
+       * ko edit kar sakta hai.
        */
 
       if (
-        employee.companyId
-          ?.trim()
-          .toUpperCase() !==
-        admin.companyId
-          .trim()
-          .toUpperCase()
+        employee.companyId?.trim().toUpperCase() !==
+        admin.companyId.trim().toUpperCase()
       ) {
         throw new Error(
           "You are not allowed to edit this employee"
         );
       }
 
-      /*
-       * Employee record check
-       */
-
-      if (
-        employee.role !==
-        "employee"
-      ) {
-        throw new Error(
-          "Invalid employee record"
-        );
+      if (employee.role !== "employee") {
+        throw new Error("Invalid employee record");
       }
 
-      setFormData({
-        firstName:
-          employee.firstName ||
-          "",
-
-        lastName:
-          employee.lastName ||
-          "",
-
-        email:
-          employee.email ||
-          "",
-
-        phone:
-          employee.phone ||
-          "",
-
-        /*
-         * UAN
-         *
-         * Existing employees ke liye
-         * agar UAN field nahi hai to
-         * blank show hoga.
-         */
-
-        uan:
-          employee.uan ||
-          "",
-
-        department:
-          employee.department ||
-          "",
-
-        designation:
-          employee.designation ||
-          "",
-
-        joiningDate:
-          employee.joiningDate ||
-          "",
-
-        status:
-          employee.status ||
-          "Active",
+      setEmployeeInfo({
+        employeeId: employee.employeeId || employeeId,
+        companyId: employee.companyId || admin.companyId,
       });
 
-      /*
-       * Load attendance assignment
-       */
+      const permissions =
+        employee.permissions &&
+        typeof employee.permissions === "object"
+          ? employee.permissions
+          : {};
 
-      await loadAttendanceAssignment(
-        admin.companyId
-      );
+      setExistingPermissions(permissions);
+
+      setFormData({
+        firstName: employee.firstName || "",
+        lastName: employee.lastName || "",
+        email: employee.email || "",
+        phone: employee.phone || "",
+        uan: employee.uan || "",
+        gender: employee.gender || "",
+        dob: employee.dob || "",
+        department: employee.department || "",
+        designation: employee.designation || "",
+        joiningDate: employee.joiningDate || "",
+        employmentType: employee.employmentType || "",
+        address: employee.address || "",
+        status:
+          employee.status === "Inactive"
+            ? "Inactive"
+            : "Active",
+        reports: permissions.reports === true,
+      });
+
+      await loadAttendanceAssignment(admin.companyId);
     } catch (error: any) {
-      console.error(
-        "Failed to load employee:",
-        error
-      );
+      console.error("Failed to load employee:", error);
 
       toast.error(
-        error?.message ||
-          "Failed to load employee"
+        error?.message || "Failed to load employee"
       );
 
-      router.push(
-        "/admin/employees"
-      );
+      router.push("/admin/employees");
     } finally {
       setLoading(false);
     }
@@ -294,105 +264,60 @@ export default function AdminEmployeeEdit() {
    * =====================================================
    */
 
-  async function loadAttendanceAssignment(
-    companyId: string
-  ) {
+  async function loadAttendanceAssignment(companyId: string) {
     try {
       setAssignmentLoading(true);
-
-      /*
-       * Load all required data together.
-       */
 
       const [
         companySites,
         companyShifts,
         employeeAssignment,
       ] = await Promise.all([
-        getCompanySites(
-          companyId
-        ),
-
-        getCompanyShifts(
-          companyId
-        ),
-
-        getEmployeeAssignment(
-          employeeId
-        ),
+        getCompanySites(companyId),
+        getCompanyShifts(companyId),
+        getEmployeeAssignment(employeeId),
       ]);
-
-      /*
-       * Only Active sites should be
-       * available for new assignment.
-       *
-       * Existing assigned site is also
-       * kept if it is currently inactive,
-       * so Admin can see what is assigned.
-       */
 
       const normalizedSites =
         (companySites as Site[]).filter(
           (site) =>
-            site.status ===
-              undefined ||
-            site.status ===
-              "Active"
+            site.status === undefined ||
+            site.status === "Active"
         );
 
-      setSites(
-        normalizedSites
-      );
-
-      /*
-       * Only Active shifts should be
-       * available for assignment.
-       *
-       * Existing inactive shift can still
-       * be displayed through current
-       * assignment information.
-       */
+      setSites(normalizedSites);
 
       const normalizedShifts =
         (companyShifts as Shift[]).filter(
           (shift) =>
-            shift.status ===
-              undefined ||
-            shift.status ===
-              "Active"
+            shift.status === undefined ||
+            shift.status === "Active"
         );
 
-      setShifts(
-        normalizedShifts
-      );
-
-      /*
-       * Save current assignment.
-       */
+      setShifts(normalizedShifts);
 
       if (employeeAssignment) {
         const currentAssignment =
           employeeAssignment as Assignment;
 
-        setAssignment(
-          currentAssignment
-        );
+        setAssignment(currentAssignment);
 
         setSelectedSiteId(
-          currentAssignment.siteId ||
-            ""
+          currentAssignment.siteId || ""
         );
 
         setSelectedShiftId(
-          currentAssignment.shiftId ||
-            ""
+          currentAssignment.shiftId || ""
         );
+
+        setSelectedRadius(
+  String(currentAssignment.radius || 200)
+);
       } else {
         setAssignment(null);
-
         setSelectedSiteId("");
-
         setSelectedShiftId("");
+        setSelectedRadius("200");
       }
     } catch (error: any) {
       console.error(
@@ -405,9 +330,7 @@ export default function AdminEmployeeEdit() {
           "Failed to load attendance assignment"
       );
     } finally {
-      setAssignmentLoading(
-        false
-      );
+      setAssignmentLoading(false);
     }
   }
 
@@ -419,43 +342,28 @@ export default function AdminEmployeeEdit() {
 
   function handleChange(
     e: React.ChangeEvent<
-      HTMLInputElement |
-        HTMLSelectElement
+      HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
     >
   ) {
-    const {
-      name,
-      value,
-    } = e.target;
-
-    /*
-     * UAN should contain numbers only.
-     *
-     * Maximum 12 digits.
-     */
+    const { name, value } = e.target;
 
     if (name === "uan") {
-      const numericValue =
-        value
-          .replace(/\D/g, "")
-          .slice(0, 12);
+      const numericValue = value
+        .replace(/\D/g, "")
+        .slice(0, 12);
 
-      setFormData(
-        (prev) => ({
-          ...prev,
-          uan: numericValue,
-        })
-      );
+      setFormData((prev) => ({
+        ...prev,
+        uan: numericValue,
+      }));
 
       return;
     }
 
-    setFormData(
-      (prev) => ({
-        ...prev,
-        [name]: value,
-      })
-    );
+    setFormData((prev) => ({
+      ...prev,
+      [name]: value,
+    }));
   }
 
   /*
@@ -464,128 +372,86 @@ export default function AdminEmployeeEdit() {
    * =====================================================
    */
 
-  async function handleSubmit(
-    e: React.FormEvent
-  ) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
 
     if (!admin?.companyId) {
-      toast.error(
-        "Company information not found"
-      );
-
+      toast.error("Company information not found");
       return;
     }
 
     if (!employeeId) {
-      toast.error(
-        "Employee ID is missing"
-      );
-
+      toast.error("Employee ID is missing");
       return;
     }
 
-    const firstName =
-      formData.firstName.trim();
-
-    const lastName =
-      formData.lastName.trim();
-
-    const email =
-      formData.email.trim();
-
-    const phone =
-      formData.phone.trim();
-
-    const uan =
-      formData.uan.trim();
-
-    const department =
-      formData.department.trim();
-
-    const designation =
-      formData.designation.trim();
-
-    const joiningDate =
-      formData.joiningDate;
+    const firstName = formData.firstName.trim();
+    const lastName = formData.lastName.trim();
+    const email = formData.email.trim();
+    const phone = formData.phone.trim();
+    const uan = formData.uan.trim();
+    const department = formData.department.trim();
+    const designation = formData.designation.trim();
+    const joiningDate = formData.joiningDate;
 
     /*
-     * Validation
+     * Required field validation
      */
 
     if (!firstName) {
-      toast.error(
-        "Please enter first name"
-      );
-
+      toast.error("Please enter first name");
       return;
     }
 
     if (!lastName) {
-      toast.error(
-        "Please enter last name"
-      );
-
+      toast.error("Please enter last name");
       return;
     }
 
     if (!email) {
-      toast.error(
-        "Please enter email"
-      );
-
+      toast.error("Please enter email");
       return;
     }
 
     if (!phone) {
-      toast.error(
-        "Please enter phone number"
-      );
-
+      toast.error("Please enter phone number");
       return;
     }
 
-    /*
-     * UAN validation
-     *
-     * Optional field:
-     * blank is allowed.
-     *
-     * If entered, exactly 12 digits.
-     */
-
-    if (
-      uan &&
-      !/^\d{12}$/.test(uan)
-    ) {
+    if (uan && !/^\d{12}$/.test(uan)) {
       toast.error(
         "UAN Number must be exactly 12 digits"
       );
+      return;
+    }
 
+    if (!formData.gender) {
+      toast.error("Please select gender");
+      return;
+    }
+
+    if (!formData.dob) {
+      toast.error("Please select date of birth");
       return;
     }
 
     if (!department) {
-      toast.error(
-        "Please enter department"
-      );
-
+      toast.error("Please enter department");
       return;
     }
 
     if (!designation) {
-      toast.error(
-        "Please enter designation"
-      );
-
+      toast.error("Please enter designation");
       return;
     }
 
     if (!joiningDate) {
-      toast.error(
-        "Please select joining date"
-      );
+      toast.error("Please select joining date");
+      return;
+    }
 
+    if (!formData.employmentType) {
+      toast.error("Please select employment type");
       return;
     }
 
@@ -593,59 +459,48 @@ export default function AdminEmployeeEdit() {
       setSaving(true);
 
       /*
-       * Employee ID, UID, companyId
-       * and role intentionally unchanged.
+       * Employee ID, UID, companyId and role
+       * intentionally unchanged.
+       *
+       * Existing permissions are preserved.
+       * Only reports permission is updated.
        */
 
-      await updateEmployee(
-        employeeId,
-        {
-          firstName,
+      await updateEmployee(employeeId, {
+        firstName,
+        lastName,
+        fullName: `${firstName} ${lastName}`.trim(),
+        email,
+        phone,
+        uan,
+        gender: formData.gender
+  ? (formData.gender as "Male" | "Female" | "Other")
+  : undefined,
+        dob: formData.dob,
+        department,
+        designation,
+        joiningDate,
+        employmentType: formData.employmentType
+  ? (formData.employmentType as "Full Time" | "Part Time" | "Contract" | "Intern")
+  : undefined,
+        address: formData.address.trim(),
+        status: formData.status,
 
-          lastName,
+        permissions: {
+          ...existingPermissions,
+          reports: formData.reports,
+        },
+      });
 
-          fullName:
-            `${firstName} ${lastName}`.trim(),
+      toast.success("Employee updated successfully");
 
-          email,
-
-          phone,
-
-          /*
-           * UAN Number
-           */
-
-          uan,
-
-          department,
-
-          designation,
-
-          joiningDate,
-
-          status:
-            formData.status,
-        }
-      );
-
-      toast.success(
-        "Employee updated successfully"
-      );
-
-      router.push(
-        "/admin/employees"
-      );
-
+      router.push("/admin/employees");
       router.refresh();
     } catch (error: any) {
-      console.error(
-        "Failed to update employee:",
-        error
-      );
+      console.error("Failed to update employee:", error);
 
       toast.error(
-        error?.message ||
-          "Failed to update employee"
+        error?.message || "Failed to update employee"
       );
     } finally {
       setSaving(false);
@@ -660,80 +515,54 @@ export default function AdminEmployeeEdit() {
 
   async function handleSaveAssignment() {
     if (!admin?.companyId) {
-      toast.error(
-        "Company information not found"
-      );
-
+      toast.error("Company information not found");
       return;
     }
 
     if (!employeeId) {
-      toast.error(
-        "Employee ID is missing"
-      );
-
+      toast.error("Employee ID is missing");
       return;
     }
 
     if (!selectedSiteId) {
-      toast.error(
-        "Please select a work site"
-      );
-
+      toast.error("Please select a work site");
       return;
     }
 
     if (!selectedShiftId) {
-      toast.error(
-        "Please select a shift"
-      );
-
+      toast.error("Please select a shift");
       return;
     }
 
-    const selectedSite =
-      sites.find(
-        (site) =>
-          site.id ===
-          selectedSiteId
-      );
+    const selectedSite = sites.find(
+      (site) => site.id === selectedSiteId
+    );
 
     if (!selectedSite) {
-      toast.error(
-        "Selected work site not found"
-      );
-
+      toast.error("Selected work site not found");
       return;
     }
 
-    const selectedShift =
-      shifts.find(
-        (shift) =>
-          shift.id ===
-          selectedShiftId
-      );
+    const selectedShift = shifts.find(
+      (shift) => shift.id === selectedShiftId
+    );
 
     if (!selectedShift) {
-      toast.error(
-        "Selected shift not found"
-      );
-
+      toast.error("Selected shift not found");
       return;
     }
+    const radius = Number(selectedRadius);
 
-    /*
-     * Validate site coordinates.
-     */
+if (
+  !Number.isFinite(radius) ||
+  radius <= 0
+) {
+  toast.error("Please enter a valid radius greater than 0 meters");
+  return;
+}
 
-    const latitude =
-      Number(
-        selectedSite.latitude
-      );
-
-    const longitude =
-      Number(
-        selectedSite.longitude
-      );
+    const latitude = Number(selectedSite.latitude);
+    const longitude = Number(selectedSite.longitude);
 
     if (
       Number.isNaN(latitude) ||
@@ -742,91 +571,36 @@ export default function AdminEmployeeEdit() {
       toast.error(
         "Selected work site has invalid coordinates"
       );
-
       return;
     }
 
-    /*
-     * Site radius:
-     *
-     * Site document:
-     * radiusMeters
-     *
-     * Assignment document:
-     * radius
-     *
-     * Default = 100 meters.
-     */
-
-    const radius =
-      Number(
-        selectedSite.radiusMeters
-      ) || 100;
-
     try {
-      setSavingAssignment(
-        true
-      );
+      setSavingAssignment(true);
 
-      await assignEmployeeSite(
+      await assignEmployeeSite(employeeId, {
+        companyId: admin.companyId,
+        siteId: selectedSite.id,
+        siteName: selectedSite.siteName,
+        siteAddress: selectedSite.address,
+        latitude,
+        longitude,
+        radius,
+        shiftId: selectedShift.id,
+      });
+
+      const updatedAssignment: Assignment = {
         employeeId,
-        {
-          companyId:
-            admin.companyId,
+        companyId: admin.companyId,
+        siteId: selectedSite.id,
+        siteName: selectedSite.siteName,
+        siteAddress: selectedSite.address,
+        latitude,
+        longitude,
+        radius,
+        shiftId: selectedShift.id,
+      };
 
-          siteId:
-            selectedSite.id,
-
-          siteName:
-            selectedSite.siteName,
-
-          siteAddress:
-            selectedSite.address,
-
-          latitude,
-
-          longitude,
-
-          radius,
-
-          shiftId:
-            selectedShift.id,
-        }
-      );
-
-      /*
-       * Update local state immediately.
-       */
-
-      const updatedAssignment: Assignment =
-        {
-          employeeId,
-
-          companyId:
-            admin.companyId,
-
-          siteId:
-            selectedSite.id,
-
-          siteName:
-            selectedSite.siteName,
-
-          siteAddress:
-            selectedSite.address,
-
-          latitude,
-
-          longitude,
-
-          radius,
-
-          shiftId:
-            selectedShift.id,
-        };
-
-      setAssignment(
-        updatedAssignment
-      );
+      setAssignment(updatedAssignment);
 
       toast.success(
         "Attendance assignment updated successfully"
@@ -842,9 +616,7 @@ export default function AdminEmployeeEdit() {
           "Failed to save attendance assignment"
       );
     } finally {
-      setSavingAssignment(
-        false
-      );
+      setSavingAssignment(false);
     }
   }
 
@@ -854,22 +626,13 @@ export default function AdminEmployeeEdit() {
    * =====================================================
    */
 
-  if (
-    authLoading ||
-    loading
-  ) {
+  if (authLoading || loading) {
     return (
       <div className="rounded-2xl bg-slate-900 p-8 text-center text-slate-400">
         Loading employee...
       </div>
     );
   }
-
-  /*
-   * =====================================================
-   * NO COMPANY
-   * =====================================================
-   */
 
   if (!admin?.companyId) {
     return (
@@ -885,25 +648,13 @@ export default function AdminEmployeeEdit() {
     );
   }
 
-  /*
-   * =====================================================
-   * SELECTED SITE / SHIFT
-   * =====================================================
-   */
+  const selectedSite = sites.find(
+    (site) => site.id === selectedSiteId
+  );
 
-  const selectedSite =
-    sites.find(
-      (site) =>
-        site.id ===
-        selectedSiteId
-    );
-
-  const selectedShift =
-    shifts.find(
-      (shift) =>
-        shift.id ===
-        selectedShiftId
-    );
+  const selectedShift = shifts.find(
+    (shift) => shift.id === selectedShiftId
+  );
 
   /*
    * =====================================================
@@ -913,18 +664,12 @@ export default function AdminEmployeeEdit() {
 
   return (
     <div className="space-y-6">
-      {/* =================================================
-          HEADER
-      ================================================= */}
+      {/* HEADER */}
 
       <div>
         <button
           type="button"
-          onClick={() =>
-            router.push(
-              "/admin/employees"
-            )
-          }
+          onClick={() => router.push("/admin/employees")}
           className="mb-4 text-sm text-cyan-400 hover:text-cyan-300"
         >
           ← Back to Employees
@@ -935,8 +680,7 @@ export default function AdminEmployeeEdit() {
         </h1>
 
         <p className="mt-1 text-sm text-slate-400">
-          Update employee information
-          and attendance assignment
+          Update employee information and attendance assignment
         </p>
       </div>
 
@@ -949,112 +693,136 @@ export default function AdminEmployeeEdit() {
         className="rounded-2xl bg-slate-900 p-6"
       >
         <div className="grid gap-5 md:grid-cols-2">
+          {/* Employee ID */}
+
+          <div>
+            <label className={labelClass}>
+              Employee ID
+            </label>
+
+            <input
+              value={employeeInfo.employeeId}
+              readOnly
+              className={readOnlyClass}
+            />
+          </div>
+
+          {/* Company ID */}
+
+          <div>
+            <label className={labelClass}>
+              Company ID
+            </label>
+
+            <input
+              value={employeeInfo.companyId}
+              readOnly
+              className={readOnlyClass}
+            />
+          </div>
+
           {/* First Name */}
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-200">
+            <label className={labelClass}>
               First Name
             </label>
 
             <input
               type="text"
               name="firstName"
-              value={
-                formData.firstName
-              }
-              onChange={
-                handleChange
-              }
+              value={formData.firstName}
+              onChange={handleChange}
               placeholder="Enter first name"
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500"
+              className={inputClass}
             />
           </div>
 
           {/* Last Name */}
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-200">
+            <label className={labelClass}>
               Last Name
             </label>
 
             <input
               type="text"
               name="lastName"
-              value={
-                formData.lastName
-              }
-              onChange={
-                handleChange
-              }
+              value={formData.lastName}
+              onChange={handleChange}
               placeholder="Enter last name"
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500"
+              className={inputClass}
             />
           </div>
 
-          {/* Email */}
+          {/* Full Name */}
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-200">
+            <label className={labelClass}>
+              Full Name
+            </label>
+
+            <input
+              type="text"
+              value={`${formData.firstName} ${formData.lastName}`.trim()}
+              readOnly
+              className={readOnlyClass}
+            />
+          </div>
+
+          {/* Login Email */}
+
+          <div>
+            <label className={labelClass}>
               Login Email
             </label>
 
             <input
               type="email"
               name="email"
-              value={
-                formData.email
-              }
+              value={formData.email}
               readOnly
-              className="w-full rounded-xl border border-slate-700 bg-slate-800 p-3 text-slate-400 outline-none"
+              className={readOnlyClass}
             />
 
             <p className="mt-1 text-xs text-slate-500">
-              Employee login email cannot
-              be changed from this page.
+              Employee login email cannot be changed from this page.
             </p>
           </div>
 
           {/* Phone */}
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-200">
+            <label className={labelClass}>
               Phone
             </label>
 
             <input
               type="tel"
               name="phone"
-              value={
-                formData.phone
-              }
-              onChange={
-                handleChange
-              }
+              value={formData.phone}
+              onChange={handleChange}
               placeholder="Enter phone number"
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500"
+              className={inputClass}
             />
           </div>
 
-          {/* UAN Number */}
+          {/* UAN */}
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-200">
+            <label className={labelClass}>
               UAN Number
             </label>
 
             <input
               type="text"
               name="uan"
-              value={
-                formData.uan
-              }
-              onChange={
-                handleChange
-              }
+              value={formData.uan}
+              onChange={handleChange}
               placeholder="Enter 12 digit UAN number"
               inputMode="numeric"
               maxLength={12}
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500"
+              className={inputClass}
             />
 
             <p className="mt-1 text-xs text-slate-500">
@@ -1062,114 +830,200 @@ export default function AdminEmployeeEdit() {
             </p>
           </div>
 
+          {/* Gender */}
+
+          <div>
+            <label className={labelClass}>
+              Gender
+            </label>
+
+            <select
+              name="gender"
+              value={formData.gender}
+              onChange={handleChange}
+              className={inputClass}
+            >
+              <option value="">Select Gender</option>
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+
+          {/* Date of Birth */}
+
+          <div>
+            <label className={labelClass}>
+              Date of Birth
+            </label>
+
+            <input
+              type="date"
+              name="dob"
+              value={formData.dob}
+              onChange={handleChange}
+              className={inputClass}
+            />
+          </div>
+
           {/* Department */}
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-200">
+            <label className={labelClass}>
               Department
             </label>
 
             <input
               type="text"
               name="department"
-              value={
-                formData.department
-              }
-              onChange={
-                handleChange
-              }
+              value={formData.department}
+              onChange={handleChange}
               placeholder="e.g. HR, IT, Sales"
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500"
+              className={inputClass}
             />
           </div>
 
           {/* Designation */}
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-200">
+            <label className={labelClass}>
               Designation
             </label>
 
             <input
               type="text"
               name="designation"
-              value={
-                formData.designation
-              }
-              onChange={
-                handleChange
-              }
+              value={formData.designation}
+              onChange={handleChange}
               placeholder="e.g. Manager, Developer"
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500"
+              className={inputClass}
             />
           </div>
 
           {/* Joining Date */}
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-200">
+            <label className={labelClass}>
               Joining Date
             </label>
 
             <input
               type="date"
               name="joiningDate"
-              value={
-                formData.joiningDate
-              }
-              onChange={
-                handleChange
-              }
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500"
+              value={formData.joiningDate}
+              onChange={handleChange}
+              className={inputClass}
             />
 
             <p className="mt-1 text-xs text-slate-500">
-              Attendance will start
-              from this date.
+              Attendance will start from this date.
             </p>
           </div>
 
-          {/* Status */}
+          {/* Employment Type */}
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-200">
-              Status
+            <label className={labelClass}>
+              Employment Type
+            </label>
+
+            <select
+              name="employmentType"
+              value={formData.employmentType}
+              onChange={handleChange}
+              className={inputClass}
+            >
+              <option value="">
+                Select Employment Type
+              </option>
+              <option value="Full Time">
+                Full Time
+              </option>
+              <option value="Part Time">
+                Part Time
+              </option>
+              <option value="Contract">
+                Contract
+              </option>
+              <option value="Intern">
+                Intern
+              </option>
+            </select>
+          </div>
+
+          {/* Employee Status */}
+
+          <div>
+            <label className={labelClass}>
+              Employee Status
             </label>
 
             <select
               name="status"
-              value={
-                formData.status
-              }
-              onChange={
-                handleChange
-              }
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500"
+              value={formData.status}
+              onChange={handleChange}
+              className={inputClass}
             >
-              <option value="Active">
-                Active
-              </option>
-
-              <option value="Inactive">
-                Inactive
-              </option>
+              <option value="Active">Active</option>
+              <option value="Inactive">Inactive</option>
             </select>
           </div>
-        </div>
 
-        {/* Employee Information */}
+          {/* Address */}
 
-        <div className="mt-6 rounded-xl border border-cyan-900 bg-cyan-950/30 p-4">
-          <p className="text-sm font-semibold text-cyan-300">
-            Employee Information
-          </p>
+          <div className="md:col-span-2">
+            <label className={labelClass}>
+              Address
+            </label>
 
-          <p className="mt-2 text-xs leading-5 text-slate-400">
-            Employee ID, Company ID,
-            Employee UID and Role
-            cannot be changed from
-            this page.
-          </p>
+            <textarea
+              name="address"
+              value={formData.address}
+              onChange={handleChange}
+              rows={3}
+              placeholder="Enter employee address"
+              className={inputClass}
+            />
+          </div>
+
+          {/* Reports Access */}
+
+          <div className="flex items-center justify-between rounded-xl border border-slate-700 bg-slate-950 p-4 md:col-span-2">
+            <div>
+              <p className="font-medium text-white">
+                Reports Access
+              </p>
+
+              <p className="mt-1 text-xs text-slate-400">
+                Allow employee to access reports.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() =>
+                setFormData((prev) => ({
+                  ...prev,
+                  reports: !prev.reports,
+                }))
+              }
+              className={`relative h-6 w-11 rounded-full transition ${
+                formData.reports
+                  ? "bg-cyan-600"
+                  : "bg-slate-600"
+              }`}
+              aria-label="Toggle reports access"
+              aria-pressed={formData.reports}
+            >
+              <span
+                className={`absolute top-1 h-4 w-4 rounded-full bg-white transition ${
+                  formData.reports
+                    ? "left-6"
+                    : "left-1"
+                }`}
+              />
+            </button>
+          </div>
         </div>
 
         {/* Buttons */}
@@ -1187,11 +1041,7 @@ export default function AdminEmployeeEdit() {
 
           <button
             type="button"
-            onClick={() =>
-              router.push(
-                "/admin/employees"
-              )
-            }
+            onClick={() => router.push("/admin/employees")}
             disabled={saving}
             className="rounded-xl border border-slate-700 px-6 py-3 font-semibold text-slate-300 transition hover:bg-slate-800 disabled:opacity-50"
           >
@@ -1211,8 +1061,7 @@ export default function AdminEmployeeEdit() {
           </h2>
 
           <p className="mt-1 text-sm text-slate-400">
-            Assign the employee's fixed
-            work site and shift.
+            Assign the employee's fixed work site and shift.
           </p>
         </div>
 
@@ -1224,10 +1073,8 @@ export default function AdminEmployeeEdit() {
           </p>
 
           <p className="mt-2 text-xs leading-5 text-slate-400">
-            The employee cannot change
-            their work site or shift.
-            Attendance will always use
-            the assignment saved here.
+            The employee cannot change their work site or shift.
+            Attendance will always use the assignment saved here.
           </p>
         </div>
 
@@ -1252,13 +1099,11 @@ export default function AdminEmployeeEdit() {
                     </p>
 
                     <p className="mt-1 font-semibold text-white">
-                      {assignment.siteName ||
-                        "-"}
+                      {assignment.siteName || "-"}
                     </p>
 
                     <p className="mt-1 text-sm text-slate-400">
-                      {assignment.siteAddress ||
-                        "-"}
+                      {assignment.siteAddress || "-"}
                     </p>
                   </div>
 
@@ -1270,8 +1115,7 @@ export default function AdminEmployeeEdit() {
                     <p className="mt-1 font-semibold text-white">
                       {shifts.find(
                         (item) =>
-                          item.id ===
-                          assignment.shiftId
+                          item.id === assignment.shiftId
                       )?.name ||
                         assignment.shiftId ||
                         "-"}
@@ -1279,23 +1123,20 @@ export default function AdminEmployeeEdit() {
 
                     {shifts.find(
                       (item) =>
-                        item.id ===
-                        assignment.shiftId
+                        item.id === assignment.shiftId
                     ) && (
                       <p className="mt-1 text-sm text-slate-400">
                         {
                           shifts.find(
                             (item) =>
-                              item.id ===
-                              assignment.shiftId
+                              item.id === assignment.shiftId
                           )?.startTime
                         }{" "}
                         -{" "}
                         {
                           shifts.find(
                             (item) =>
-                              item.id ===
-                              assignment.shiftId
+                              item.id === assignment.shiftId
                           )?.endTime
                         }
                       </p>
@@ -1314,10 +1155,8 @@ export default function AdminEmployeeEdit() {
                 </p>
 
                 <p className="mt-1 text-xs text-slate-500">
-                  Assign a work site and
-                  shift below before the
-                  employee can use
-                  attendance.
+                  Assign a work site and shift below before the
+                  employee can use attendance.
                 </p>
               </div>
             )}
@@ -1328,44 +1167,30 @@ export default function AdminEmployeeEdit() {
               {/* Work Site */}
 
               <div>
-                <label className="mb-2 block text-sm font-medium text-slate-200">
+                <label className={labelClass}>
                   Work Site
                 </label>
 
                 <select
-                  value={
-                    selectedSiteId
-                  }
+                  value={selectedSiteId}
                   onChange={(e) =>
-                    setSelectedSiteId(
-                      e.target.value
-                    )
+                    setSelectedSiteId(e.target.value)
                   }
-                  disabled={
-                    savingAssignment
-                  }
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500 disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={savingAssignment}
+                  className={`${inputClass} disabled:cursor-not-allowed disabled:opacity-50`}
                 >
                   <option value="">
                     Select work site
                   </option>
 
-                  {sites.map(
-                    (site) => (
-                      <option
-                        key={
-                          site.id
-                        }
-                        value={
-                          site.id
-                        }
-                      >
-                        {
-                          site.siteName
-                        }
-                      </option>
-                    )
-                  )}
+                  {sites.map((site) => (
+                    <option
+                      key={site.id}
+                      value={site.id}
+                    >
+                      {site.siteName}
+                    </option>
+                  ))}
                 </select>
 
                 {selectedSite && (
@@ -1375,29 +1200,15 @@ export default function AdminEmployeeEdit() {
                     </p>
 
                     <p className="mt-1 text-sm text-slate-300">
-                      {
-                        selectedSite.address
-                      }
+                      {selectedSite.address}
                     </p>
 
-                    <p className="mt-3 text-xs text-slate-500">
-                      Geofence Radius
-                    </p>
-
-                    <p className="mt-1 text-sm text-cyan-400">
-                      {Number(
-                        selectedSite.radiusMeters
-                      ) || 100}{" "}
-                      meters
-                    </p>
                   </div>
                 )}
 
                 {sites.length === 0 && (
                   <p className="mt-2 text-xs text-yellow-400">
-                    No active work sites
-                    found. Create a site
-                    first.
+                    No active work sites found. Create a site first.
                   </p>
                 )}
               </div>
@@ -1405,50 +1216,31 @@ export default function AdminEmployeeEdit() {
               {/* Shift */}
 
               <div>
-                <label className="mb-2 block text-sm font-medium text-slate-200">
+                <label className={labelClass}>
                   Shift
                 </label>
 
                 <select
-                  value={
-                    selectedShiftId
-                  }
+                  value={selectedShiftId}
                   onChange={(e) =>
-                    setSelectedShiftId(
-                      e.target.value
-                    )
+                    setSelectedShiftId(e.target.value)
                   }
-                  disabled={
-                    savingAssignment
-                  }
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500 disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={savingAssignment}
+                  className={`${inputClass} disabled:cursor-not-allowed disabled:opacity-50`}
                 >
                   <option value="">
                     Select shift
                   </option>
 
-                  {shifts.map(
-                    (shift) => (
-                      <option
-                        key={
-                          shift.id
-                        }
-                        value={
-                          shift.id
-                        }
-                      >
-                        {shift.name} (
-                        {
-                          shift.startTime
-                        }{" "}
-                        -{" "}
-                        {
-                          shift.endTime
-                        }
-                        )
-                      </option>
-                    )
-                  )}
+                  {shifts.map((shift) => (
+                    <option
+                      key={shift.id}
+                      value={shift.id}
+                    >
+                      {shift.name} ({shift.startTime} -{" "}
+                      {shift.endTime})
+                    </option>
+                  ))}
                 </select>
 
                 {selectedShift && (
@@ -1458,13 +1250,8 @@ export default function AdminEmployeeEdit() {
                     </p>
 
                     <p className="mt-1 text-sm font-semibold text-cyan-400">
-                      {
-                        selectedShift.startTime
-                      }{" "}
-                      -{" "}
-                      {
-                        selectedShift.endTime
-                      }
+                      {selectedShift.startTime} -{" "}
+                      {selectedShift.endTime}
                     </p>
 
                     <div className="mt-3 grid grid-cols-2 gap-3">
@@ -1474,9 +1261,7 @@ export default function AdminEmployeeEdit() {
                         </p>
 
                         <p className="mt-1 text-sm text-slate-300">
-                          {Number(
-                            selectedShift.gracePeriod
-                          ) || 0}{" "}
+                          {Number(selectedShift.gracePeriod) || 0}{" "}
                           min
                         </p>
                       </div>
@@ -1487,9 +1272,7 @@ export default function AdminEmployeeEdit() {
                         </p>
 
                         <p className="mt-1 text-sm text-slate-300">
-                          {Number(
-                            selectedShift.breakDuration
-                          ) || 0}{" "}
+                          {Number(selectedShift.breakDuration) || 0}{" "}
                           min
                         </p>
                       </div>
@@ -1499,22 +1282,44 @@ export default function AdminEmployeeEdit() {
 
                 {shifts.length === 0 && (
                   <p className="mt-2 text-xs text-yellow-400">
-                    No active shifts
-                    found. Create a shift
-                    first.
+                    No active shifts found. Create a shift first.
                   </p>
                 )}
               </div>
             </div>
+
+            {/* Manual Geofence Radius */}
+
+<div className="mt-5 max-w-md">
+  <label className="mb-2 block text-sm font-medium text-slate-200">
+    Location Radius (Meters)
+  </label>
+
+  <input
+    type="number"
+    min="1"
+    step="1"
+    value={selectedRadius}
+    onChange={(e) =>
+      setSelectedRadius(e.target.value)
+    }
+    disabled={savingAssignment}
+    placeholder="Enter radius in meters"
+    className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500 disabled:opacity-50"
+  />
+
+  <p className="mt-1 text-xs text-slate-500">
+    Default is 200 meters. You can manually change
+    the allowed attendance location radius.
+  </p>
+</div>
 
             {/* Save Assignment */}
 
             <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
               <button
                 type="button"
-                onClick={
-                  handleSaveAssignment
-                }
+                onClick={handleSaveAssignment}
                 disabled={
                   savingAssignment ||
                   sites.length === 0 ||
@@ -1530,8 +1335,7 @@ export default function AdminEmployeeEdit() {
               </button>
 
               <p className="text-xs text-slate-500">
-                Changing this assignment
-                affects the employee's
+                Changing this assignment affects the employee's
                 future attendance punches.
               </p>
             </div>

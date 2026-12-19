@@ -26,6 +26,15 @@ export const employeeSchema = z
       .string()
       .min(1, "Phone is required"),
 
+    uan: z
+      .string()
+      .optional()
+      .refine(
+        (value) =>
+          !value || /^\d{12}$/.test(value),
+        "UAN Number must be exactly 12 digits"
+      ),
+
     gender: z
       .string()
       .min(1, "Gender is required"),
@@ -53,15 +62,21 @@ export const employeeSchema = z
     address: z
       .string()
       .min(1, "Address is required"),
+
+    status: z
+      .enum(["Active", "Inactive"])
+      .default("Active"),
+
+    reports: z
+      .boolean()
+      .default(false),
   })
   .refine(
     (data) => {
-      // Password dono empty hain = Edit mode, allowed
       if (!data.password && !data.confirmPassword) {
         return true;
       }
 
-      // Password diya hai to confirm password bhi match hona chahiye
       return data.password === data.confirmPassword;
     },
     {

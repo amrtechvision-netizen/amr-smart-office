@@ -17,7 +17,7 @@ import {
 CONSTANTS
 ========================================================= */
 
-const DEFAULT_GEOFENCE_RADIUS = 100;
+const DEFAULT_GEOFENCE_RADIUS = 200;
 
 /* =========================================================
 TYPES

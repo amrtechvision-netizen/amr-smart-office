@@ -12,18 +12,16 @@ export default function AppLayout({
   children,
 }: Props) {
   return (
-    <div className="min-h-screen bg-slate-950 text-white">
+    <div className="min-h-screen w-full overflow-x-hidden bg-slate-950 text-white">
 
       <Sidebar />
 
-      <div className="lg:ml-72">
+      <div className="min-w-0 w-full lg:ml-72 lg:w-[calc(100%-18rem)]">
 
         <Navbar />
 
-        <main className="p-6 lg:p-8">
-
+        <main className="w-full min-w-0 p-3 sm:p-4 md:p-6 lg:p-8">
           {children}
-
         </main>
 
       </div>

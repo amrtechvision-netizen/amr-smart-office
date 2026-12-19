@@ -11,7 +11,6 @@ import {
 } from "firebase/auth";
 
 import { employeeAuth } from "@/lib/firebase";
-
 import { useAuth } from "@/context/AuthContext";
 
 import {
@@ -27,90 +26,80 @@ type FormData = {
   email: string;
   phone: string;
   uan: string;
+  gender: string;
+  dob: string;
   department: string;
   designation: string;
   joiningDate: string;
+  employmentType: string;
+  address: string;
   password: string;
   confirmPassword: string;
   status: string;
+  reports: boolean;
 };
 
 export default function AdminEmployeeCreate() {
   const router = useRouter();
 
-  const { employee: admin, loading: authLoading } =
-    useAuth();
+  const { employee: admin, loading: authLoading } = useAuth();
 
-  const [loading, setLoading] =
-    useState(true);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
-  const [saving, setSaving] =
-    useState(false);
-
-  const [showPassword, setShowPassword] =
-    useState(false);
-
+  const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] =
     useState(false);
 
-  const [formData, setFormData] =
-    useState<FormData>({
-      employeeId: "",
-      firstName: "",
-      lastName: "",
-      fullName: "",
-      email: "",
-      phone: "",
-      uan: "",
-      department: "",
-      designation: "",
-      joiningDate: "",
-      password: "",
-      confirmPassword: "",
-      status: "Active",
-    });
+  const [formData, setFormData] = useState<FormData>({
+    employeeId: "",
+    firstName: "",
+    lastName: "",
+    fullName: "",
+    email: "",
+    phone: "",
+    uan: "",
+    gender: "",
+    dob: "",
+    department: "",
+    designation: "",
+    joiningDate: "",
+    employmentType: "",
+    address: "",
+    password: "",
+    confirmPassword: "",
+    status: "Active",
+    reports: false,
+  });
 
   useEffect(() => {
     if (authLoading) return;
 
     if (!admin?.companyId) {
       setLoading(false);
-
-      toast.error(
-        "Company information not found"
-      );
-
+      toast.error("Company information not found");
       return;
     }
 
     loadEmployeeId(admin.companyId);
   }, [admin, authLoading]);
 
-  async function loadEmployeeId(
-    companyId: string
-  ) {
+  async function loadEmployeeId(companyId: string) {
     try {
       setLoading(true);
 
-      const employeeId =
-        await generateEmployeeId(
-          companyId,
-          "employee"
-        );
+      const employeeId = await generateEmployeeId(
+        companyId,
+        "employee"
+      );
 
       setFormData((prev) => ({
         ...prev,
         employeeId,
       }));
     } catch (error) {
-      console.error(
-        "Failed to generate employee ID:",
-        error
-      );
-
-      toast.error(
-        "Failed to generate Employee ID"
-      );
+      console.error("Failed to generate employee ID:", error);
+      toast.error("Failed to generate Employee ID");
     } finally {
       setLoading(false);
     }
@@ -118,7 +107,7 @@ export default function AdminEmployeeCreate() {
 
   function handleChange(
     e: React.ChangeEvent<
-      HTMLInputElement | HTMLSelectElement
+      HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
     >
   ) {
     const { name, value } = e.target;
@@ -126,157 +115,111 @@ export default function AdminEmployeeCreate() {
     setFormData((prev) => {
       const updated = {
         ...prev,
-        [name]: value,
+        [name]: name === "uan"
+          ? value.replace(/\D/g, "").slice(0, 12)
+          : value,
       };
 
-      if (
-        name === "firstName" ||
-        name === "lastName"
-      ) {
-        const firstName =
-          name === "firstName"
-            ? value
-            : prev.firstName;
-
-        const lastName =
-          name === "lastName"
-            ? value
-            : prev.lastName;
-
+      if (name === "firstName" || name === "lastName") {
         updated.fullName =
-          `${firstName} ${lastName}`.trim();
+          `${updated.firstName} ${updated.lastName}`.trim();
       }
 
       return updated;
     });
   }
 
-  async function handleSubmit(
-    e: React.FormEvent
-  ) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
 
     if (!admin?.companyId) {
-      toast.error(
-        "Company information not found"
-      );
+      toast.error("Company information not found");
       return;
     }
 
-    const firstName =
-      formData.firstName.trim();
-
-    const lastName =
-      formData.lastName.trim();
-
-    const email =
-      formData.email.trim();
-
-    const phone =
-      formData.phone.trim();
-      const uan =
-  formData.uan.trim();
-
-    const department =
-      formData.department.trim();
-
-    const designation =
-      formData.designation.trim();
-
-    const joiningDate =
-      formData.joiningDate;
-
-    const password =
-      formData.password;
-
-    const confirmPassword =
-      formData.confirmPassword;
-
-    /*
-     * Basic validation
-     */
+    const firstName = formData.firstName.trim();
+    const lastName = formData.lastName.trim();
+    const email = formData.email.trim();
+    const phone = formData.phone.trim();
+    const uan = formData.uan.trim();
+    const department = formData.department.trim();
+    const designation = formData.designation.trim();
+    const joiningDate = formData.joiningDate;
+    const password = formData.password;
+    const confirmPassword = formData.confirmPassword;
 
     if (!firstName) {
-      toast.error(
-        "Please enter first name"
-      );
+      toast.error("Please enter first name");
       return;
     }
 
     if (!lastName) {
-      toast.error(
-        "Please enter last name"
-      );
+      toast.error("Please enter last name");
       return;
     }
 
     if (!email) {
-      toast.error(
-        "Please enter email"
-      );
+      toast.error("Please enter email");
       return;
     }
 
     if (!phone) {
-      toast.error(
-        "Please enter phone number"
-      );
+      toast.error("Please enter phone number");
       return;
     }
+
     if (uan && !/^\d{12}$/.test(uan)) {
-  toast.error(
-    "UAN Number must be exactly 12 digits"
-  );
-  return;
-}
+      toast.error("UAN Number must be exactly 12 digits");
+      return;
+    }
+
+    if (!formData.gender) {
+      toast.error("Please select gender");
+      return;
+    }
+
+    if (!formData.dob) {
+      toast.error("Please select date of birth");
+      return;
+    }
 
     if (!department) {
-      toast.error(
-        "Please enter department"
-      );
+      toast.error("Please enter department");
       return;
     }
 
     if (!designation) {
-      toast.error(
-        "Please enter designation"
-      );
+      toast.error("Please enter designation");
       return;
     }
-
-    /*
-     * Joining Date validation
-     */
 
     if (!joiningDate) {
-      toast.error(
-        "Please select joining date"
-      );
+      toast.error("Please select joining date");
       return;
     }
 
-    /*
-     * Password validation
-     */
+    if (!formData.employmentType) {
+      toast.error("Please select employment type");
+      return;
+    }
+
+    if (!formData.address.trim()) {
+      toast.error("Please enter address");
+      return;
+    }
 
     if (!password) {
-      toast.error(
-        "Please enter password"
-      );
+      toast.error("Please enter password");
       return;
     }
 
     if (password.length < 6) {
-      toast.error(
-        "Password must be at least 6 characters"
-      );
+      toast.error("Password must be at least 6 characters");
       return;
     }
 
     if (password !== confirmPassword) {
-      toast.error(
-        "Passwords do not match"
-      );
+      toast.error("Passwords do not match");
       return;
     }
 
@@ -287,106 +230,63 @@ export default function AdminEmployeeCreate() {
     try {
       setSaving(true);
 
-      /*
-       * =================================================
-       * Create Firebase Authentication Account
-       * =================================================
-       *
-       * Secondary auth is used so the Company Admin
-       * remains logged in.
-       */
+      // Create Firebase Authentication account using secondary auth.
+      const credential = await createUserWithEmailAndPassword(
+        employeeAuth,
+        email,
+        password
+      );
 
-      const credential =
-        await createUserWithEmailAndPassword(
-          employeeAuth,
-          email,
-          password
-        );
+      createdAuthUser = credential.user;
 
-      createdAuthUser =
-        credential.user;
+      const fullName = `${firstName} ${lastName}`.trim();
 
-      /*
-       * =================================================
-       * Create Employee Firestore Record
-       * =================================================
-       */
-
-      const fullName =
-        `${firstName} ${lastName}`.trim();
-
+      // Create employee Firestore record.
       await createEmployee({
-        employeeId:
-          formData.employeeId,
-
-        uid:
-          createdAuthUser.uid,
+        employeeId: formData.employeeId,
+        uid: createdAuthUser.uid,
 
         firstName,
-
         lastName,
-
         fullName,
 
         email,
-
         phone,
         uan,
 
+        gender: formData.gender,
+        dob: formData.dob,
+
         department,
-
         designation,
-
         joiningDate,
+        employmentType: formData.employmentType,
+        address: formData.address.trim(),
 
-        status:
-          formData.status,
+        status: formData.status,
 
-        companyId:
-          admin.companyId,
+        permissions: {
+          reports: formData.reports,
+        },
 
-        role:
-          "employee",
+        companyId: admin.companyId,
+        role: "employee",
       } as any);
 
-      /*
-       * Employee successfully created.
-       */
+      toast.success("Employee account created successfully");
 
-      toast.success(
-        "Employee account created successfully"
-      );
-
-      /*
-       * Sign out secondary Auth.
-       *
-       * This does NOT log out the Company Admin.
-       */
-
+      // Sign out only secondary auth.
       await signOut(employeeAuth);
 
-      router.push(
-        "/admin/employees"
-      );
-
+      router.push("/admin/employees");
       router.refresh();
     } catch (error: any) {
-      console.error(
-        "Failed to create employee:",
-        error
-      );
+      console.error("Failed to create employee:", error);
 
-      /*
-       * If Firebase Auth user was created
-       * but Firestore creation failed,
-       * remove the newly created Auth user.
-       */
-
+      // Cleanup Auth account if Firestore creation failed.
       if (createdAuthUser) {
         try {
-          await deleteUser(
-            createdAuthUser
-          );
+          await deleteUser(createdAuthUser);
         } catch (deleteError) {
           console.error(
             "Failed to cleanup Auth user:",
@@ -395,64 +295,36 @@ export default function AdminEmployeeCreate() {
         }
       }
 
-      /*
-       * Always sign out secondary Auth.
-       */
-
       try {
-        await signOut(
-          employeeAuth
-        );
+        await signOut(employeeAuth);
       } catch {
-        // Ignore secondary auth sign-out error
+        // Ignore secondary auth sign-out error.
       }
 
-      if (
-        error?.code ===
-        "auth/email-already-in-use"
-      ) {
-        toast.error(
-          "This email is already registered"
-        );
-
+      if (error?.code === "auth/email-already-in-use") {
+        toast.error("This email is already registered");
         return;
       }
 
-      if (
-        error?.code ===
-        "auth/invalid-email"
-      ) {
-        toast.error(
-          "Invalid email address"
-        );
-
+      if (error?.code === "auth/invalid-email") {
+        toast.error("Invalid email address");
         return;
       }
 
-      if (
-        error?.code ===
-        "auth/weak-password"
-      ) {
-        toast.error(
-          "Password is too weak"
-        );
-
+      if (error?.code === "auth/weak-password") {
+        toast.error("Password is too weak");
         return;
       }
 
       toast.error(
-        error?.message ||
-          "Failed to create employee"
+        error?.message || "Failed to create employee"
       );
     } finally {
       setSaving(false);
     }
   }
 
-  if (
-    authLoading ||
-    loading
-  ) {
+  if (authLoading || loading) {
     return (
       <div className="p-6 text-slate-300">
         Preparing employee form...
@@ -474,6 +346,12 @@ export default function AdminEmployeeCreate() {
     );
   }
 
+  const inputClass =
+    "w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500";
+
+  const labelClass =
+    "mb-2 block text-sm font-medium text-slate-200";
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -481,11 +359,7 @@ export default function AdminEmployeeCreate() {
       <div>
         <button
           type="button"
-          onClick={() =>
-            router.push(
-              "/admin/employees"
-            )
-          }
+          onClick={() => router.push("/admin/employees")}
           className="mb-4 text-sm text-cyan-400 hover:text-cyan-300"
         >
           ← Back to Employees
@@ -496,33 +370,24 @@ export default function AdminEmployeeCreate() {
         </h1>
 
         <p className="mt-1 text-sm text-slate-400">
-          Create a new employee account
-          for your company
+          Create a new employee account for your company
         </p>
       </div>
-
-      {/* Form */}
 
       <form
         onSubmit={handleSubmit}
         className="rounded-2xl bg-slate-900 p-6"
       >
         <div className="grid gap-5 md:grid-cols-2">
-
           {/* Employee ID */}
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-200">
-              Employee ID
-            </label>
+            <label className={labelClass}>Employee ID</label>
 
             <input
-              type="text"
-              value={
-                formData.employeeId
-              }
+              value={formData.employeeId}
               readOnly
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-slate-400 outline-none"
+              className={`${inputClass} text-slate-400`}
             />
 
             <p className="mt-1 text-xs text-slate-500">
@@ -530,253 +395,265 @@ export default function AdminEmployeeCreate() {
             </p>
           </div>
 
-          {/* Status */}
+          {/* Company ID */}
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-200">
-              Status
-            </label>
+            <label className={labelClass}>Company ID</label>
 
-            <select
-              name="status"
-              value={
-                formData.status
-              }
-              onChange={
-                handleChange
-              }
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500"
-            >
-              <option value="Active">
-                Active
-              </option>
+            <input
+              value={admin.companyId}
+              readOnly
+              className={`${inputClass} text-slate-400`}
+            />
 
-              <option value="Inactive">
-                Inactive
-              </option>
-            </select>
+            <p className="mt-1 text-xs text-slate-500">
+              Assigned automatically from your company.
+            </p>
           </div>
 
           {/* First Name */}
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-200">
-              First Name
-            </label>
+            <label className={labelClass}>First Name</label>
 
             <input
-              type="text"
               name="firstName"
-              value={
-                formData.firstName
-              }
-              onChange={
-                handleChange
-              }
+              value={formData.firstName}
+              onChange={handleChange}
               placeholder="Enter first name"
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500"
+              className={inputClass}
             />
           </div>
 
           {/* Last Name */}
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-200">
-              Last Name
-            </label>
+            <label className={labelClass}>Last Name</label>
 
             <input
-              type="text"
               name="lastName"
-              value={
-                formData.lastName
-              }
-              onChange={
-                handleChange
-              }
+              value={formData.lastName}
+              onChange={handleChange}
               placeholder="Enter last name"
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500"
+              className={inputClass}
             />
           </div>
 
-          {/* Email */}
+          {/* Full Name */}
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-200">
-              Login Email
-            </label>
+            <label className={labelClass}>Full Name</label>
+
+            <input
+              value={formData.fullName}
+              readOnly
+              placeholder="Automatically generated"
+              className={`${inputClass} text-slate-400`}
+            />
+          </div>
+
+          {/* Login Email */}
+
+          <div>
+            <label className={labelClass}>Login Email</label>
 
             <input
               type="email"
               name="email"
-              value={
-                formData.email
-              }
-              onChange={
-                handleChange
-              }
+              value={formData.email}
+              onChange={handleChange}
               placeholder="employee@example.com"
               autoComplete="off"
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500"
+              className={inputClass}
             />
-
-            <p className="mt-1 text-xs text-slate-500">
-              Employee will use this email
-              to log in.
-            </p>
           </div>
 
           {/* Phone */}
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-200">
-              Phone
-            </label>
+            <label className={labelClass}>Phone</label>
 
             <input
               type="tel"
               name="phone"
-              value={
-                formData.phone
-              }
-              onChange={
-                handleChange
-              }
+              value={formData.phone}
+              onChange={handleChange}
               placeholder="Enter phone number"
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500"
+              className={inputClass}
             />
           </div>
-          {/* UAN Number */}
 
-<div>
-  <label className="mb-2 block text-sm font-medium text-slate-200">
-    UAN Number
-  </label>
+          {/* UAN */}
 
-  <input
-    type="text"
-    name="uan"
-    value={formData.uan}
-    onChange={handleChange}
-    placeholder="Enter 12-digit UAN number"
-    inputMode="numeric"
-    maxLength={12}
-    className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500"
-  />
+          <div>
+            <label className={labelClass}>UAN Number</label>
 
-  <p className="mt-1 text-xs text-slate-500">
-    Optional. Enter the employee's 12-digit UAN.
-  </p>
-</div>
+            <input
+              name="uan"
+              value={formData.uan}
+              onChange={handleChange}
+              placeholder="Enter 12-digit UAN number"
+              inputMode="numeric"
+              maxLength={12}
+              className={inputClass}
+            />
+
+            <p className="mt-1 text-xs text-slate-500">
+              Optional. Enter the employee's 12-digit UAN.
+            </p>
+          </div>
+
+          {/* Gender */}
+
+          <div>
+            <label className={labelClass}>Gender</label>
+
+            <select
+              name="gender"
+              value={formData.gender}
+              onChange={handleChange}
+              className={inputClass}
+            >
+              <option value="">Select Gender</option>
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+
+          {/* Date of Birth */}
+
+          <div>
+            <label className={labelClass}>Date of Birth</label>
+
+            <input
+              type="date"
+              name="dob"
+              value={formData.dob}
+              onChange={handleChange}
+              className={inputClass}
+            />
+          </div>
 
           {/* Department */}
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-200">
-              Department
-            </label>
+            <label className={labelClass}>Department</label>
 
             <input
-              type="text"
               name="department"
-              value={
-                formData.department
-              }
-              onChange={
-                handleChange
-              }
+              value={formData.department}
+              onChange={handleChange}
               placeholder="e.g. HR, IT, Sales"
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500"
+              className={inputClass}
             />
           </div>
 
           {/* Designation */}
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-200">
-              Designation
-            </label>
+            <label className={labelClass}>Designation</label>
 
             <input
-              type="text"
               name="designation"
-              value={
-                formData.designation
-              }
-              onChange={
-                handleChange
-              }
+              value={formData.designation}
+              onChange={handleChange}
               placeholder="e.g. Manager, Developer"
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500"
+              className={inputClass}
             />
           </div>
 
           {/* Joining Date */}
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-200">
-              Joining Date
-              <span className="ml-1 text-red-500">
-                *
-              </span>
-            </label>
+            <label className={labelClass}>Joining Date</label>
 
             <input
               type="date"
               name="joiningDate"
-              value={
-                formData.joiningDate
-              }
-              onChange={
-                handleChange
-              }
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-white outline-none focus:border-cyan-500"
+              value={formData.joiningDate}
+              onChange={handleChange}
+              className={inputClass}
             />
 
             <p className="mt-1 text-xs text-slate-500">
-              Employee attendance will start
-              from this date.
+              Employee attendance will start from this date.
             </p>
+          </div>
+
+          {/* Employment Type */}
+
+          <div>
+            <label className={labelClass}>Employment Type</label>
+
+            <select
+              name="employmentType"
+              value={formData.employmentType}
+              onChange={handleChange}
+              className={inputClass}
+            >
+              <option value="">Select Employment Type</option>
+              <option value="Full-time">Full-time</option>
+              <option value="Part-time">Part-time</option>
+              <option value="Contract">Contract</option>
+              <option value="Intern">Intern</option>
+              <option value="Temporary">Temporary</option>
+            </select>
+          </div>
+
+          {/* Employee Status */}
+
+          <div>
+            <label className={labelClass}>Employee Status</label>
+
+            <select
+              name="status"
+              value={formData.status}
+              onChange={handleChange}
+              className={inputClass}
+            >
+              <option value="Active">Active</option>
+              <option value="Inactive">Inactive</option>
+            </select>
+          </div>
+
+          {/* Address */}
+
+          <div className="md:col-span-2">
+            <label className={labelClass}>Address</label>
+
+            <textarea
+              name="address"
+              value={formData.address}
+              onChange={handleChange}
+              rows={3}
+              placeholder="Enter complete address"
+              className={inputClass}
+            />
           </div>
 
           {/* Password */}
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-200">
-              Password
-            </label>
+            <label className={labelClass}>Password</label>
 
             <div className="relative">
               <input
-                type={
-                  showPassword
-                    ? "text"
-                    : "password"
-                }
+                type={showPassword ? "text" : "password"}
                 name="password"
-                value={
-                  formData.password
-                }
-                onChange={
-                  handleChange
-                }
+                value={formData.password}
+                onChange={handleChange}
                 placeholder="Enter password"
                 autoComplete="new-password"
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 pr-20 text-white outline-none focus:border-cyan-500"
+                className={`${inputClass} pr-20`}
               />
 
               <button
                 type="button"
-                onClick={() =>
-                  setShowPassword(
-                    (prev) => !prev
-                  )
-                }
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-cyan-400 hover:text-cyan-300"
+                onClick={() => setShowPassword((prev) => !prev)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-cyan-400"
               >
-                {showPassword
-                  ? "Hide"
-                  : "Show"}
+                {showPassword ? "Hide" : "Show"}
               </button>
             </div>
 
@@ -788,44 +665,58 @@ export default function AdminEmployeeCreate() {
           {/* Confirm Password */}
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-200">
-              Confirm Password
-            </label>
+            <label className={labelClass}>Confirm Password</label>
 
             <div className="relative">
               <input
-                type={
-                  showConfirmPassword
-                    ? "text"
-                    : "password"
-                }
+                type={showConfirmPassword ? "text" : "password"}
                 name="confirmPassword"
-                value={
-                  formData.confirmPassword
-                }
-                onChange={
-                  handleChange
-                }
+                value={formData.confirmPassword}
+                onChange={handleChange}
                 placeholder="Confirm password"
                 autoComplete="new-password"
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 pr-20 text-white outline-none focus:border-cyan-500"
+                className={`${inputClass} pr-20`}
               />
 
               <button
                 type="button"
                 onClick={() =>
-                  setShowConfirmPassword(
-                    (prev) => !prev
-                  )
+                  setShowConfirmPassword((prev) => !prev)
                 }
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-cyan-400 hover:text-cyan-300"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-cyan-400"
               >
-                {showConfirmPassword
-                  ? "Hide"
-                  : "Show"}
+                {showConfirmPassword ? "Hide" : "Show"}
               </button>
             </div>
           </div>
+        </div>
+
+        {/* Reports Access */}
+
+        <div className="mt-6 rounded-xl border border-slate-700 bg-slate-950 p-4">
+          <label className="flex cursor-pointer items-center justify-between gap-4">
+            <div>
+              <p className="text-sm font-semibold text-white">
+                Reports Access
+              </p>
+
+              <p className="mt-1 text-xs text-slate-400">
+                Allow this employee to access reports.
+              </p>
+            </div>
+
+            <input
+              type="checkbox"
+              checked={formData.reports}
+              onChange={(e) =>
+                setFormData((prev) => ({
+                  ...prev,
+                  reports: e.target.checked,
+                }))
+              }
+              className="h-5 w-5 accent-cyan-500"
+            />
+          </label>
         </div>
 
         {/* Company Information */}
@@ -836,13 +727,11 @@ export default function AdminEmployeeCreate() {
           </p>
 
           <p className="mt-2 text-xs leading-5 text-slate-400">
-            This employee will automatically
-            belong to your company.
+            This employee will automatically belong to your company.
           </p>
 
           <p className="mt-1 text-xs leading-5 text-slate-400">
-            Employee role will automatically
-            be set to employee.
+            Employee role will automatically be set to employee.
           </p>
         </div>
 
@@ -854,42 +743,30 @@ export default function AdminEmployeeCreate() {
           </p>
 
           <p className="mt-2 text-xs leading-5 text-slate-400">
-            The email and password entered above
-            will be used by the employee to log
-            in to the HRMS.
+            The email and password entered above will be used by
+            the employee to log in to the HRMS.
           </p>
 
           <p className="mt-1 text-xs leading-5 text-slate-400">
-            Password is securely managed by
-            Firebase Authentication and is not
-            stored in the employee document.
+            Password is securely managed by Firebase Authentication
+            and is not stored in the employee document.
           </p>
         </div>
 
         {/* Buttons */}
 
         <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-
           <button
             type="submit"
-            disabled={
-              saving ||
-              !formData.employeeId
-            }
+            disabled={saving || !formData.employeeId}
             className="rounded-xl bg-cyan-600 px-6 py-3 font-semibold text-white transition hover:bg-cyan-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {saving
-              ? "Creating Employee..."
-              : "Create Employee"}
+            {saving ? "Creating Employee..." : "Create Employee"}
           </button>
 
           <button
             type="button"
-            onClick={() =>
-              router.push(
-                "/admin/employees"
-              )
-            }
+            onClick={() => router.push("/admin/employees")}
             disabled={saving}
             className="rounded-xl border border-slate-700 px-6 py-3 font-semibold text-slate-300 transition hover:bg-slate-800 disabled:opacity-50"
           >
