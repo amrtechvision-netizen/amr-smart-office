@@ -23,7 +23,29 @@ import {
 
 import { logout } from "@/services/authService";
 
-const menus = [
+type MenuChild = {
+  title: string;
+  href: string;
+  icon: typeof Wallet;
+};
+
+type MenuItem = {
+  title: string;
+  href: string;
+  icon: typeof Wallet;
+  children?: never;
+};
+
+type MenuGroup = {
+  title: string;
+  icon: typeof Wallet;
+  children: MenuChild[];
+  href?: never;
+};
+
+type SidebarMenu = MenuItem | MenuGroup;
+
+const menus: SidebarMenu[] = [
   {
     title: "Dashboard",
     href: "/admin/dashboard",
@@ -107,6 +129,9 @@ export default function AdminSidebar() {
   function isActive(href: string) {
     return pathname === href || pathname.startsWith(`${href}/`);
   }
+  function hasMenuChildren(menu: SidebarMenu): menu is MenuGroup {
+  return Array.isArray((menu as MenuGroup).children);
+}
 
   return (
     <>
@@ -117,6 +142,7 @@ export default function AdminSidebar() {
             <h1 className="text-2xl font-bold text-cyan-400">
               AMR SMART OFFICE
             </h1>
+
             <p className="mt-1 text-xs text-slate-400">
               Company Admin
             </p>
@@ -127,7 +153,9 @@ export default function AdminSidebar() {
           <div className="space-y-2">
             {menus.map((menu) => {
               const Icon = menu.icon;
-              const hasChildren = "children" in menu;
+
+              const hasChildren = hasMenuChildren(menu);
+
               const active = hasChildren
                 ? menu.children.some((child) => isActive(child.href))
                 : isActive(menu.href);
@@ -146,7 +174,9 @@ export default function AdminSidebar() {
                     >
                       <span className="flex items-center gap-4">
                         <Icon size={21} />
-                        <span className="font-medium">{menu.title}</span>
+                        <span className="font-medium">
+                          {menu.title}
+                        </span>
                       </span>
 
                       {payrollOpen ? (
@@ -194,7 +224,10 @@ export default function AdminSidebar() {
                   }`}
                 >
                   <Icon size={21} />
-                  <span className="font-medium">{menu.title}</span>
+
+                  <span className="font-medium">
+                    {menu.title}
+                  </span>
                 </Link>
               );
             })}
@@ -214,14 +247,16 @@ export default function AdminSidebar() {
       </aside>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="fixed bottom-0 left-0 z-50 w-full border-t border-slate-800 bg-slate-900 md:hidden">
-        <div className="flex items-center gap-2 overflow-x-auto px-2 py-2">
-          {menus.map((menu) => {
-            const Icon = menu.icon;
-            const hasChildren = "children" in menu;
-            const active = hasChildren
-              ? menu.children.some((child) => isActive(child.href))
-              : isActive(menu.href);
+<nav className="fixed bottom-0 left-0 z-50 w-full border-t border-slate-800 bg-slate-900 md:hidden">
+  <div className="flex items-center gap-2 overflow-x-auto px-2 py-2">
+    {menus.map((menu) => {
+      const Icon = menu.icon;
+
+      const hasChildren = hasMenuChildren(menu);
+
+      const active = hasChildren
+        ? menu.children.some((child) => isActive(child.href))
+        : isActive(menu.href);
 
             if (hasChildren) {
               return (
@@ -234,6 +269,7 @@ export default function AdminSidebar() {
                   }`}
                 >
                   <Icon size={21} />
+
                   <span className="text-[10px] font-medium">
                     Payroll
                   </span>
@@ -250,6 +286,7 @@ export default function AdminSidebar() {
                 }`}
               >
                 <Icon size={21} />
+
                 <span className="text-[10px] font-medium">
                   {menu.title}
                 </span>
@@ -263,14 +300,17 @@ export default function AdminSidebar() {
             className="flex min-w-[68px] shrink-0 flex-col items-center gap-1 px-2 py-2 text-red-400"
           >
             <LogOut size={21} />
-            <span className="text-[10px] font-medium">Logout</span>
+
+            <span className="text-[10px] font-medium">
+              Logout
+            </span>
           </button>
         </div>
 
         {payrollOpen && (
           <div className="absolute bottom-full left-0 w-full border-t border-slate-700 bg-slate-900 p-3 shadow-xl">
             {menus
-              .filter((menu) => "children" in menu)
+              .filter(hasMenuChildren)
               .flatMap((menu) => menu.children)
               .map((child) => {
                 const ChildIcon = child.icon;
