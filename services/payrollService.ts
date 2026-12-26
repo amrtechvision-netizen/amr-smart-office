@@ -81,6 +81,22 @@ export interface Payroll {
 
   basicSalary: number;
   grossSalary: number;
+    monthlySalary?: number;
+  hra?: number;
+  da?: number;
+  conveyanceAllowance?: number;
+  otherAllowance?: number;
+
+  totalDays?: number;
+  leaveDays?: number;
+  paidDays?: number;
+  lopDays?: number;
+  perDaySalary?: number;
+  lopDeduction?: number;
+
+  overtimeMinutes?: number;
+  overtimeHours?: number;
+  grossPayable?: number;
 
   overtimeAmount?: number;
   bonusAmount?: number;
@@ -249,6 +265,155 @@ function normalizeEmployeeDocId(
   return String(value || "").trim();
 }
 
+function normalizeProcessingPayroll(
+  batchId: string,
+  companyId: string,
+  employee: any
+): Payroll {
+  const employeeId = normalizeEmployeeId(
+    employee?.employeeId
+  );
+
+  const employeeDocId = normalizeEmployeeDocId(
+    employee?.employeeDocId
+  );
+
+  const status: PayrollStatus =
+    employee?.status === "Paid"
+      ? "Paid"
+      : employee?.status === "Processed"
+        ? "Processed"
+        : "Draft";
+
+  const grossSalary = Number(
+    employee?.grossSalary || 0
+  );
+
+  const lopDeduction = Number(
+    employee?.lopDeduction || 0
+  );
+
+  const overtimeAmount = Number(
+    employee?.overtimeAmount || 0
+  );
+
+  const grossPayable = Number(
+    employee?.grossPayable ??
+      Math.max(0, grossSalary - lopDeduction) +
+        overtimeAmount
+  );
+
+  const allowanceAmount =
+    Number(employee?.hra || 0) +
+    Number(employee?.da || 0) +
+    Number(employee?.conveyanceAllowance || 0) +
+    Number(employee?.otherAllowance || 0);
+
+  return {
+    id: `processing:${batchId}:${employeeDocId || employeeId}`,
+
+    companyId: normalizeCompanyId(companyId),
+
+    employeeId,
+    employeeDocId,
+    employeeName: employee?.employeeName || "",
+    employeeCode: employeeId,
+
+    month: Number(employee?.month || 0),
+    year: Number(employee?.year || 0),
+
+    workingDays: Number(employee?.workingDays || 0),
+    presentDays: Number(employee?.presentDays || 0),
+    absentDays: Number(employee?.absentDays || 0),
+    paidLeaveDays: Number(employee?.leaveDays || 0),
+    weeklyOffDays: Number(employee?.weeklyOffDays || 0),
+    holidayDays: Number(employee?.holidayDays || 0),
+
+    basicSalary: Number(employee?.basicSalary || 0),
+    grossSalary,
+
+    monthlySalary: Number(employee?.monthlySalary || grossSalary),
+    hra: Number(employee?.hra || 0),
+    da: Number(employee?.da || 0),
+    conveyanceAllowance: Number(
+      employee?.conveyanceAllowance || 0
+    ),
+    otherAllowance: Number(employee?.otherAllowance || 0),
+
+    overtimeMinutes: Number(employee?.overtimeMinutes || 0),
+    overtimeHours: Number(employee?.overtimeHours || 0),
+    overtimeAmount,
+
+    bonusAmount: 0,
+    allowanceAmount,
+
+    pfEnabled: false,
+    pfAmount: 0,
+
+    esiEnabled: false,
+    esiAmount: 0,
+
+    professionalTaxEnabled: false,
+    professionalTaxAmount: 0,
+
+    tdsEnabled: false,
+    tdsAmount: 0,
+
+    loanEnabled: false,
+    loanAmount: 0,
+
+    otherDeductionEnabled: false,
+    otherDeductionAmount: 0,
+
+    lopDays: Number(employee?.lopDays || 0),
+    lopDeduction,
+    perDaySalary: Number(employee?.perDaySalary || 0),
+
+    totalDeductions: lopDeduction,
+    grossPayable,
+    netSalary: grossPayable,
+
+    status,
+
+    processedAt: employee?.processedAt,
+    paidAt: employee?.paidAt,
+    createdAt: employee?.createdAt,
+    updatedAt: employee?.updatedAt,
+  };
+}
+
+function getPayrollUniqueKey(payroll: Payroll): string {
+  return [
+    normalizeCompanyId(payroll.companyId),
+    normalizeEmployeeId(payroll.employeeId),
+    Number(payroll.year),
+    Number(payroll.month),
+  ].join("_");
+}
+
+function mergePayrollRecords(
+  legacyPayrolls: Payroll[],
+  processingPayrolls: Payroll[]
+): Payroll[] {
+  const records = new Map<string, Payroll>();
+
+  legacyPayrolls.forEach((payroll) => {
+    records.set(getPayrollUniqueKey(payroll), payroll);
+  });
+
+  // Latest payrollProcessing data takes priority.
+  processingPayrolls.forEach((payroll) => {
+    records.set(getPayrollUniqueKey(payroll), payroll);
+  });
+
+  return Array.from(records.values()).sort((a, b) => {
+    if (a.year !== b.year) {
+      return Number(b.year) - Number(a.year);
+    }
+
+    return Number(b.month) - Number(a.month);
+  });
+}
 /**
  * =========================================================
  * NORMALIZE YEAR
@@ -1843,56 +2008,69 @@ export async function getCompanyPayrolls(
     return [];
   }
 
-  const normalizedCompanyId =
-    String(companyId)
-      .trim()
-      .toUpperCase();
+  const normalizedCompanyId = normalizeCompanyId(companyId);
 
   const constraints: any[] = [
-    where(
-      "companyId",
-      "==",
-      normalizedCompanyId
-    ),
+    where("companyId", "==", normalizedCompanyId),
   ];
 
   if (month) {
-    constraints.push(
-      where(
-        "month",
-        "==",
-        Number(month)
-      )
-    );
+    constraints.push(where("month", "==", Number(month)));
   }
 
   if (year) {
-    constraints.push(
-      where(
-        "year",
-        "==",
-        Number(year)
-      )
-    );
+    constraints.push(where("year", "==", Number(year)));
   }
 
-  const q = query(
-    collection(
-      db,
-      PAYROLL_COLLECTION
-    ),
+  const legacyQuery = query(
+    collection(db, PAYROLL_COLLECTION),
     ...constraints
   );
 
-  const snapshot =
-    await getDocs(q);
+  const processingQuery = query(
+    collection(db, "payrollProcessing"),
+    ...constraints
+  );
 
-  return snapshot.docs.map(
-    (payrollDoc) => ({
-      id: payrollDoc.id,
-      ...payrollDoc.data(),
-    })
-  ) as Payroll[];
+  const [legacySnapshot, processingSnapshot] =
+    await Promise.all([
+      getDocs(legacyQuery),
+      getDocs(processingQuery),
+    ]);
+
+  const legacyPayrolls = legacySnapshot.docs.map((item) => ({
+    id: item.id,
+    ...item.data(),
+  })) as Payroll[];
+
+  const processingPayrolls: Payroll[] = [];
+
+  processingSnapshot.docs.forEach((batchDoc) => {
+    const batch = batchDoc.data();
+
+    const employees = Array.isArray(batch.employees)
+      ? batch.employees
+      : [];
+
+    employees.forEach((employee: any) => {
+      processingPayrolls.push(
+        normalizeProcessingPayroll(
+          batchDoc.id,
+          batch.companyId,
+          {
+            ...employee,
+            month: employee.month || batch.month,
+            year: employee.year || batch.year,
+          }
+        )
+      );
+    });
+  });
+
+  return mergePayrollRecords(
+    legacyPayrolls,
+    processingPayrolls
+  );
 }
 /**
  * =========================================================
@@ -1907,56 +2085,48 @@ export async function getAllPayrollsForSuperAdmin(): Promise<
   Payroll[]
 > {
   try {
-    const payrollSnapshot =
-      await getDocs(
-        collection(
-          db,
-          PAYROLL_COLLECTION
-        )
-      );
+    const [legacySnapshot, processingSnapshot] =
+      await Promise.all([
+        getDocs(collection(db, PAYROLL_COLLECTION)),
+        getDocs(collection(db, "payrollProcessing")),
+      ]);
 
-    const payrolls =
-      payrollSnapshot.docs.map(
-        (payrollDoc) => ({
-          id:
-            payrollDoc.id,
+    const legacyPayrolls = legacySnapshot.docs.map((item) => ({
+      id: item.id,
+      ...item.data(),
+    })) as Payroll[];
 
-          ...payrollDoc.data(),
-        })
-      ) as Payroll[];
+    const processingPayrolls: Payroll[] = [];
 
-    /**
-     * Latest payroll first
-     */
+    processingSnapshot.docs.forEach((batchDoc) => {
+      const batch = batchDoc.data();
 
-    return payrolls.sort(
-      (a, b) => {
-        if (
-          a.year !==
-          b.year
-        ) {
-          return (
-            Number(b.year) -
-            Number(a.year)
-          );
-        }
+      const employees = Array.isArray(batch.employees)
+        ? batch.employees
+        : [];
 
-        if (
-          a.month !==
-          b.month
-        ) {
-          return (
-            Number(b.month) -
-            Number(a.month)
-          );
-        }
+      employees.forEach((employee: any) => {
+        processingPayrolls.push(
+          normalizeProcessingPayroll(
+            batchDoc.id,
+            batch.companyId,
+            {
+              ...employee,
+              month: employee.month || batch.month,
+              year: employee.year || batch.year,
+            }
+          )
+        );
+      });
+    });
 
-        return 0;
-      }
+    return mergePayrollRecords(
+      legacyPayrolls,
+      processingPayrolls
     );
   } catch (error) {
     console.error(
-      "❌ FAILED TO LOAD ALL PAYROLLS:",
+      "FAILED TO LOAD ALL PAYROLLS:",
       error
     );
 
@@ -2095,6 +2265,48 @@ export async function getPayrollById(
   );
 
   try {
+        // Payroll record stored inside payrollProcessing batch.
+    if (normalizedPayrollId.startsWith("processing:")) {
+      const parts = normalizedPayrollId.split(":");
+      const batchId = parts[1];
+      const employeeIdentifier = parts.slice(2).join(":");
+
+      if (batchId && employeeIdentifier) {
+        const batchRef = doc(
+          db,
+          "payrollProcessing",
+          batchId
+        );
+
+        const batchSnapshot = await getDoc(batchRef);
+
+        if (batchSnapshot.exists()) {
+          const batch = batchSnapshot.data();
+
+          const employees = Array.isArray(batch.employees)
+            ? batch.employees
+            : [];
+
+          const employee = employees.find(
+            (item: any) =>
+              String(item?.employeeDocId || item?.employeeId || "") ===
+              employeeIdentifier
+          );
+
+          if (employee) {
+            return normalizeProcessingPayroll(
+              batchSnapshot.id,
+              batch.companyId,
+              {
+                ...employee,
+                month: employee.month || batch.month,
+                year: employee.year || batch.year,
+              }
+            );
+          }
+        }
+      }
+    }
     /**
      * =====================================================
      * METHOD 1
@@ -2188,7 +2400,8 @@ export async function getPayrollById(
     );
 
     return null;
-  } catch (error) {
+  }
+   catch (error) {
     console.error(
       "❌ FAILED TO GET PAYROLL BY ID:",
       {
@@ -2201,6 +2414,7 @@ export async function getPayrollById(
     throw error;
   }
 }
+
 
 /**
  * =========================================================
@@ -2236,50 +2450,112 @@ export async function getEmployeePayrolls(
     constraints.push(where("year", "==", Number(year)));
   }
 
-  const payrollQuery = query(
+  const legacyQuery = query(
     collection(db, PAYROLL_COLLECTION),
     ...constraints
   );
 
-  const snapshot = await getDocs(payrollQuery);
+  const processingConstraints: any[] = [
+    where("companyId", "==", normalizedCompanyId),
+  ];
 
-  return snapshot.docs
-    .map((payrollDoc) => {
-      const data = payrollDoc.data();
+  if (month) {
+    processingConstraints.push(
+      where("month", "==", Number(month))
+    );
+  }
 
-      return {
-        id: payrollDoc.id,
-        ...data,
-        companyId: normalizeCompanyId(data.companyId),
-        employeeId: normalizeEmployeeId(data.employeeId),
-        month: Number(data.month || 0),
-        year: Number(data.year || 0),
-        basicSalary: Number(data.basicSalary || 0),
-        grossSalary: Number(data.grossSalary || 0),
-        overtimeAmount: Number(data.overtimeAmount || 0),
-        bonusAmount: Number(data.bonusAmount || 0),
-        allowanceAmount: Number(data.allowanceAmount || 0),
-        pfAmount: Number(data.pfAmount || 0),
-        esiAmount: Number(data.esiAmount || 0),
-        professionalTaxAmount: Number(
-          data.professionalTaxAmount || 0
-        ),
-        tdsAmount: Number(data.tdsAmount || 0),
-        loanAmount: Number(data.loanAmount || 0),
-        otherDeductionAmount: Number(
-          data.otherDeductionAmount || 0
-        ),
-        totalDeductions: Number(data.totalDeductions || 0),
-        netSalary: Number(data.netSalary || 0),
-        status: data.status === "Paid"
+  if (year) {
+    processingConstraints.push(
+      where("year", "==", Number(year))
+    );
+  }
+
+  const processingQuery = query(
+    collection(db, "payrollProcessing"),
+    ...processingConstraints
+  );
+
+  const [legacySnapshot, processingSnapshot] =
+    await Promise.all([
+      getDocs(legacyQuery),
+      getDocs(processingQuery),
+    ]);
+
+  const legacyPayrolls = legacySnapshot.docs.map((payrollDoc) => {
+    const data = payrollDoc.data();
+
+    return {
+      id: payrollDoc.id,
+      ...data,
+      companyId: normalizeCompanyId(data.companyId),
+      employeeId: normalizeEmployeeId(data.employeeId),
+      month: Number(data.month || 0),
+      year: Number(data.year || 0),
+      basicSalary: Number(data.basicSalary || 0),
+      grossSalary: Number(data.grossSalary || 0),
+      overtimeAmount: Number(data.overtimeAmount || 0),
+      bonusAmount: Number(data.bonusAmount || 0),
+      allowanceAmount: Number(data.allowanceAmount || 0),
+      pfAmount: Number(data.pfAmount || 0),
+      esiAmount: Number(data.esiAmount || 0),
+      professionalTaxAmount: Number(
+        data.professionalTaxAmount || 0
+      ),
+      tdsAmount: Number(data.tdsAmount || 0),
+      loanAmount: Number(data.loanAmount || 0),
+      otherDeductionAmount: Number(
+        data.otherDeductionAmount || 0
+      ),
+      totalDeductions: Number(data.totalDeductions || 0),
+      netSalary: Number(data.netSalary || 0),
+      status:
+        data.status === "Paid"
           ? "Paid"
           : data.status === "Processed"
             ? "Processed"
             : "Draft",
-      } as Payroll;
-    })
-    .sort((a, b) => {
-      if (a.year !== b.year) return b.year - a.year;
-      return b.month - a.month;
+    } as Payroll;
+  });
+
+  const processingPayrolls: Payroll[] = [];
+
+  processingSnapshot.docs.forEach((batchDoc) => {
+    const batch = batchDoc.data();
+
+    const employees = Array.isArray(batch.employees)
+      ? batch.employees
+      : [];
+
+    employees.forEach((employee: any) => {
+      const businessId = normalizeEmployeeId(employee?.employeeId);
+      const internalId = normalizeEmployeeDocId(
+        employee?.employeeDocId
+      );
+
+      if (
+        businessId !== normalizedEmployeeId &&
+        internalId !== normalizedEmployeeId
+      ) {
+        return;
+      }
+
+      processingPayrolls.push(
+        normalizeProcessingPayroll(
+          batchDoc.id,
+          batch.companyId,
+          {
+            ...employee,
+            month: employee.month || batch.month,
+            year: employee.year || batch.year,
+          }
+        )
+      );
     });
+  });
+
+  return mergePayrollRecords(
+    legacyPayrolls,
+    processingPayrolls
+  );
 }

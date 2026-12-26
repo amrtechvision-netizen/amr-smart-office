@@ -107,50 +107,145 @@ export async function getCompanyPayrolls(
   year: number
 ): Promise<Payroll[]> {
   const normalizedCompanyId =
-    normalizeCompanyId(
-      companyId
-    );
+    normalizeCompanyId(companyId);
 
-  if (
-    !normalizedCompanyId ||
-    !month ||
-    !year
-  ) {
+  if (!normalizedCompanyId || !month || !year) {
     return [];
   }
 
-  const q = query(
-    collection(
-      db,
-      "payrolls"
-    ),
-    where(
-      "companyId",
-      "==",
-      normalizedCompanyId
-    ),
-    where(
-      "month",
-      "==",
-      Number(month)
-    ),
-    where(
-      "year",
-      "==",
-      Number(year)
-    )
+  // 1. Existing payrolls collection
+  const legacyQuery = query(
+    collection(db, "payrolls"),
+    where("companyId", "==", normalizedCompanyId),
+    where("month", "==", Number(month)),
+    where("year", "==", Number(year))
   );
 
-  const snapshot =
-    await getDocs(q);
-
-  return snapshot.docs.map(
-    (payrollDoc) =>
-      ({
-        id: payrollDoc.id,
-        ...payrollDoc.data(),
-      }) as Payroll
+  // 2. Processed payroll batches
+  const processingQuery = query(
+    collection(db, "payrollProcessing"),
+    where("companyId", "==", normalizedCompanyId),
+    where("month", "==", Number(month)),
+    where("year", "==", Number(year))
   );
+
+  const [legacySnapshot, processingSnapshot] =
+    await Promise.all([
+      getDocs(legacyQuery),
+      getDocs(processingQuery),
+    ]);
+
+  // 3. Normalize existing payroll records
+  const legacyPayrolls: Payroll[] =
+    legacySnapshot.docs.map((payrollDoc) => ({
+      id: payrollDoc.id,
+      ...payrollDoc.data(),
+    } as Payroll));
+
+  // 4. Convert processing batch employees into Payroll records
+  const processingPayrolls: Payroll[] = [];
+
+  processingSnapshot.docs.forEach((batchDoc) => {
+    const batchData = batchDoc.data();
+
+    const employees = Array.isArray(batchData.employees)
+      ? batchData.employees
+      : [];
+
+    employees.forEach((employee: any) => {
+      const employeeId = String(
+        employee.employeeId || ""
+      );
+
+      const employeeDocId = String(
+        employee.employeeDocId || ""
+      );
+
+      if (!employeeId && !employeeDocId) {
+        return;
+      }
+
+      const grossSalary = Number(
+        employee.grossSalary || 0
+      );
+
+      const lopDeduction = Number(
+        employee.lopDeduction || 0
+      );
+
+      const overtimeAmount = Number(
+        employee.overtimeAmount || 0
+      );
+
+      const grossPayable = Number(
+        employee.grossPayable ??
+          Math.max(0, grossSalary - lopDeduction) +
+            overtimeAmount
+      );
+
+      const payroll = {
+        ...employee,
+
+        id: `processing:${batchDoc.id}:${
+          employeeDocId || employeeId
+        }`,
+
+        companyId: normalizedCompanyId,
+
+        employeeId,
+        employeeDocId,
+
+        month: Number(employee.month ?? batchData.month),
+        year: Number(employee.year ?? batchData.year),
+
+        grossSalary,
+        totalDeductions: lopDeduction,
+
+        netSalary: grossPayable,
+        grossPayable,
+
+        overtimeAmount,
+        overtimeMinutes: Number(
+          employee.overtimeMinutes || 0
+        ),
+        overtimeHours: Number(
+          employee.overtimeHours || 0
+        ),
+
+        status: employee.status || batchData.status || "Processed",
+      } as Payroll;
+
+      processingPayrolls.push(payroll);
+    });
+  });
+
+  // 5. Merge both collections.
+  // Processing records take priority over legacy records.
+  const payrollMap = new Map<string, Payroll>();
+
+  legacyPayrolls.forEach((payroll) => {
+    const key = [
+      normalizeCompanyId(payroll.companyId || ""),
+      payroll.employeeId,
+      payroll.year,
+      payroll.month,
+    ].join("_");
+
+    payrollMap.set(key, payroll);
+  });
+
+  processingPayrolls.forEach((payroll) => {
+    const key = [
+      normalizeCompanyId(payroll.companyId || ""),
+      payroll.employeeId,
+      payroll.year,
+      payroll.month,
+    ].join("_");
+
+    payrollMap.set(key, payroll);
+  });
+
+  return Array.from(payrollMap.values());
 }
 
 /**
