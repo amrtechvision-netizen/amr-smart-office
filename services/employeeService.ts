@@ -10,6 +10,7 @@ import {
   updateDoc,
   serverTimestamp,
   deleteDoc,
+  arrayUnion,
 } from "firebase/firestore";
 
 import { db } from "@/lib/firebase";
@@ -158,7 +159,7 @@ export async function generateAdminId(
  */
 export async function getEmployeeByUid(
   uid: string
-) {
+): Promise<(Employee & { id: string }) | null> {
   if (!uid) {
     return null;
   }
@@ -178,9 +179,8 @@ export async function getEmployeeByUid(
   return {
     id: snapshot.docs[0].id,
     ...snapshot.docs[0].data(),
-  };
+  } as Employee & { id: string };
 }
-
 /**
  * =========================================================
  * GET EMPLOYEES BY COMPANY
@@ -375,4 +375,42 @@ export async function loadEmployees(
   }
 
   return await getEmployeesByCompany(companyId);
+}
+
+/**
+ * =========================================================
+ * SAVE EMPLOYEE FCM TOKEN
+ * =========================================================
+ */
+export async function saveEmployeeFcmToken(
+  uid: string,
+  token: string
+): Promise<void> {
+  if (!uid || !token) {
+    throw new Error(
+      "Employee UID and FCM token are required"
+    );
+  }
+
+  const employee = await getEmployeeByUid(uid);
+
+  if (!employee?.id) {
+    throw new Error(
+      "Employee record not found"
+    );
+  }
+
+  if (employee.role !== "employee") {
+    throw new Error(
+      "FCM token can only be registered for employees"
+    );
+  }
+
+  await updateDoc(
+    doc(db, "employees", employee.id),
+    {
+      fcmTokens: arrayUnion(token),
+      fcmTokenUpdatedAt: serverTimestamp(),
+    }
+  );
 }

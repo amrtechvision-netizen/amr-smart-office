@@ -1,5 +1,7 @@
 "use client";
 
+import { getEmployeePushToken } from "@/lib/pushNotifications";
+import { saveEmployeeFcmToken } from "@/services/employeeService";
 import { useState } from "react";
 import {
   UserCircle,
@@ -12,6 +14,7 @@ import {
   Save,
   Building2,
   Briefcase,
+  Bell,
 } from "lucide-react";
 
 import {
@@ -33,6 +36,9 @@ export default function EmployeeSettingsPage() {
   const [showCurrent, setShowCurrent] = useState(false);
   const [showNew, setShowNew] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+  const [notificationLoading, setNotificationLoading] = useState(false);
+const [notificationSuccess, setNotificationSuccess] = useState("");
+const [notificationError, setNotificationError] = useState("");
 
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState("");
@@ -112,6 +118,49 @@ export default function EmployeeSettingsPage() {
       setSaving(false);
     }
   }
+  async function handleEnableNotifications() {
+  setNotificationSuccess("");
+  setNotificationError("");
+
+  const currentUser = auth.currentUser;
+
+  if (!currentUser || !employee) {
+    setNotificationError(
+      "Your login session is not available. Please login again."
+    );
+    return;
+  }
+
+  try {
+    setNotificationLoading(true);
+
+    const token = await getEmployeePushToken();
+
+    if (!token) {
+      setNotificationError(
+        "Unable to enable notifications. Please allow notification permission and try again."
+      );
+      return;
+    }
+
+    await saveEmployeeFcmToken(
+      currentUser.uid,
+      token
+    );
+
+    setNotificationSuccess(
+      "Mobile notifications have been enabled successfully."
+    );
+  } catch (err: any) {
+    console.error("Notification registration error:", err);
+
+    setNotificationError(
+      err?.message || "Unable to enable notifications."
+    );
+  } finally {
+    setNotificationLoading(false);
+  }
+}
 
   if (loading) {
     return (
@@ -361,6 +410,58 @@ export default function EmployeeSettingsPage() {
 
         </form>
 
+{/* Mobile Notifications */}
+
+<div className="rounded-2xl border border-slate-800 bg-slate-900 p-6">
+
+  <div className="mb-5 flex items-center gap-3">
+    <Bell className="text-cyan-400" size={26} />
+
+    <div>
+      <h2 className="text-xl font-bold">
+        Mobile Notifications
+      </h2>
+
+      <p className="text-sm text-slate-400">
+        Receive automatic Punch In and Punch Out reminders.
+      </p>
+    </div>
+  </div>
+
+  <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/10 p-4">
+    <p className="text-sm leading-6 text-cyan-100">
+      Enable notifications to receive reminders when your
+      assigned shift starts and ends. Please allow
+      notifications when your browser asks for permission.
+    </p>
+  </div>
+
+  {notificationError && (
+    <div className="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-400">
+      {notificationError}
+    </div>
+  )}
+
+  {notificationSuccess && (
+    <div className="mt-4 rounded-xl border border-green-500/30 bg-green-500/10 p-4 text-sm text-green-400">
+      {notificationSuccess}
+    </div>
+  )}
+
+  <button
+    type="button"
+    onClick={handleEnableNotifications}
+    disabled={notificationLoading}
+    className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-600 px-6 py-3 font-semibold text-white transition hover:bg-cyan-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+  >
+    <Bell size={18} />
+
+    {notificationLoading
+      ? "Enabling Notifications..."
+      : "Enable Mobile Notifications"}
+  </button>
+
+</div>
       </div>
 
     </div>
